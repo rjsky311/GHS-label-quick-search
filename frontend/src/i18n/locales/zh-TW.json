@@ -119,7 +119,7 @@
   "results.reviewActionReportNoGhs": "對照 SDS 後回報 GHS 缺口",
   "results.reviewActionReviewPictograms": "檢查圖示佐證",
   "results.reviewActionReviewSourceConflict": "檢查來源衝突",
-  "results.reviewActionConfirmMultipleGhs": "開啟分類選擇",
+  "results.reviewActionConfirmMultipleGhs": "比對其他分類",
   "results.reviewActionReportChineseName": "提交中文名佐證",
   "results.reviewActionReviewData": "輸出前檢查資料",
   "results.classificationStateSystemSuggested": "系統建議主要 GHS",

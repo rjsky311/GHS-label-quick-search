@@ -119,7 +119,7 @@
   "results.reviewActionReportNoGhs": "Report no-GHS gap after SDS check",
   "results.reviewActionReviewPictograms": "Review pictogram evidence",
   "results.reviewActionReviewSourceConflict": "Inspect source conflict",
-  "results.reviewActionConfirmMultipleGhs": "Open classification chooser",
+  "results.reviewActionConfirmMultipleGhs": "Compare other classifications",
   "results.reviewActionReportChineseName": "Submit Chinese-name evidence",
   "results.reviewActionReviewData": "Review data before output",
   "results.classificationStateSystemSuggested": "System-suggested primary GHS",
