@@ -38,6 +38,11 @@ import {
 import useFocusTrap from "@/hooks/useFocusTrap";
 import { listGhsClassifications } from "@/utils/selectedGhsClassification";
 import {
+  getClassificationPublisher,
+  getClassificationPublisherLabel,
+  getClassificationSourceDetail,
+} from "@/utils/classificationEvidence";
+import {
   getLocalizedNames,
   getLocalizedPictogramName,
   getLocalizedSignalWord,
@@ -46,12 +51,11 @@ import {
   resolveTrustedChineseName,
 } from "@/utils/ghsText";
 
-const getSourceSummary = (source, t) => {
-  if (!source) return t("detail.trustSourceUnknown");
-  const normalized = source.toLowerCase();
-  if (normalized.includes("echa")) return t("results.sourceEcha");
-  if (normalized.includes("pubchem")) return t("results.sourcePubChem");
-  return source;
+const getSourceSummary = (classification, t) => {
+  if (getClassificationPublisher(classification).key === "unknown") {
+    return t("detail.trustSourceUnknown");
+  }
+  return getClassificationPublisherLabel(classification, t);
 };
 
 const getClassificationSummary = (effective, reportCount, t) => {
@@ -117,6 +121,10 @@ export default function DetailModal({
     precautionary_statements: result.precautionary_statements || [],
     signal_word: result.signal_word,
     signal_word_zh: result.signal_word_zh,
+    source: result.primary_source,
+    report_count: result.primary_report_count,
+    source_name: result.primary_source_name,
+    report_name: result.primary_report_name,
     isCustom: false,
     customIndex: 0,
   };
@@ -214,14 +222,15 @@ export default function DetailModal({
     result.found && effectiveHasGhsData && !effectiveHasPictograms
       ? buildDetailCorrectionContext("ghs-text-no-pictograms")
       : null;
-  const effectiveSource = effective?.source || result.primary_source;
-  const effectiveReportCount = effective?.report_count || result.primary_report_count;
+  // The chosen classification's own provenance, never the default report's.
+  const effectiveSource = getClassificationSourceDetail(effective);
+  const effectiveReportCount = effective?.report_count;
   const trustSummaryItems = [
     {
       key: "source",
       icon: Database,
       label: t("detail.trustSource"),
-      value: getSourceSummary(effectiveSource, t),
+      value: getSourceSummary(effective, t),
     },
     {
       key: "retrieved",

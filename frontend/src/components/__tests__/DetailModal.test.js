@@ -677,6 +677,32 @@ describe('DetailModal', () => {
       expect(screen.queryByText('ECHA C&L Notifications Summary')).not.toBeInTheDocument();
     });
 
+    it("shows a chosen NITE report's own provenance, not the default ECHA count", () => {
+      render(
+        <DetailModal
+          {...defaultProps}
+          result={mockFoundResult}
+          getEffectiveClassification={createMockGetEffective({
+            source: null,
+            report_count: null,
+            source_name: 'NITE-CMC',
+            report_name: 'Ethanol - FY2019 (Revised classification)',
+            isCustom: true,
+            customIndex: 1,
+          })}
+        />
+      );
+
+      expect(screen.getByTestId('detail-trust-source')).toHaveTextContent(
+        'results.sourceNite'
+      );
+      expect(
+        screen.getByText('NITE-CMC — Ethanol - FY2019 (Revised classification)')
+      ).toBeInTheDocument();
+      expect(screen.queryByText('ECHA C&L Notifications Summary')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('provenance-report-count')).not.toBeInTheDocument();
+    });
+
     it('renders the report count badge with count interpolated', () => {
       render(<DetailModal {...defaultProps} result={mockFoundResult} />);
       const badge = screen.getByTestId('provenance-report-count');

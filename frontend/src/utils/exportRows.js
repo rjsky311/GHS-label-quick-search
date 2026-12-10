@@ -186,7 +186,9 @@ function buildExportTrustCells(result, t) {
     reviewIssues.length
       ? getExportPrimaryReviewActionLabel(reviewIssues[0].type, t)
       : t("export.noReviewAction"),
-    result?.primary_source || t("export.notRecorded"),
+    result?.primary_source ||
+      result?.primary_source_name ||
+      t("export.notRecorded"),
     result?.primary_report_count || "-",
     result?.retrieved_at || t("export.notRecorded"),
     result?.cache_hit ? t("export.cacheHit") : t("export.cacheNotRecorded"),

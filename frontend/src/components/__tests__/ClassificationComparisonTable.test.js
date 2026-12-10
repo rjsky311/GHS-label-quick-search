@@ -216,6 +216,33 @@ describe("ClassificationComparisonTable", () => {
       expect(screen.getByText("ECHA C&L Inventory notification")).toBeInTheDocument();
     });
 
+    it("names a non-ECHA publisher and does not call its count missing", () => {
+      const nite = {
+        ...cls1,
+        source_name: "NITE-CMC",
+        report_name: "Ethanol - FY2019 (Revised classification)",
+      };
+      const columns = makeColumns([nite, cls2], "same-chemical");
+      render(
+        <ClassificationComparisonTable
+          mode="same-chemical"
+          columns={columns}
+          selectedIndex={0}
+          onSelectClassification={jest.fn()}
+        />
+      );
+
+      expect(screen.getByTestId("comparison-evidence-badge-source-0")).toHaveTextContent(
+        "results.sourceNite",
+      );
+      expect(
+        screen.queryByTestId("comparison-evidence-badge-report-count-0"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByText("NITE-CMC — Ethanol - FY2019 (Revised classification)"),
+      ).toBeInTheDocument();
+    });
+
     it("shows ranking evidence in same-chemical mode", () => {
       const columns = makeColumns([cls1, cls2], "same-chemical");
       render(
