@@ -201,7 +201,7 @@ export default function SearchAutocomplete({
   const hasDropdownContent = allSuggestions.length > 0 || serverLoading;
 
   return (
-    <div ref={containerRef} className="relative min-w-0 flex-1">
+    <div ref={containerRef} className="relative w-full min-w-0 flex-1">
       <input
         ref={searchInputRef}
         type="text"
@@ -264,7 +264,7 @@ export default function SearchAutocomplete({
               </span>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-sm text-[hsl(var(--notebook-action))]">{item.cas_number}</span>
+                  <span className="shrink-0 whitespace-nowrap font-mono text-sm text-[hsl(var(--notebook-action))]">{item.cas_number}</span>
                   <span className="truncate text-sm text-[hsl(var(--notebook-ink))]">{item.name_en}</span>
                 </div>
                 {resolveTrustedChineseName(item) && (
@@ -288,6 +288,7 @@ export default function SearchAutocomplete({
           {dedupedServerResults.map((item, idx) => {
             const globalIdx = localSuggestions.length + idx;
             const isAlias = !!item.alias;
+            const trustedChineseName = resolveTrustedChineseName(item);
             return (
               <li
                 key={`server-${item.cas_number}`}
@@ -310,17 +311,26 @@ export default function SearchAutocomplete({
                 </span>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-sm text-[hsl(var(--notebook-action))]">{item.cas_number}</span>
+                    <span className="shrink-0 whitespace-nowrap font-mono text-sm text-[hsl(var(--notebook-action))]">{item.cas_number}</span>
                     <span className="truncate text-sm text-[hsl(var(--notebook-ink))]">{item.name_en}</span>
                   </div>
-                  {resolveTrustedChineseName(item) && (
+                  {trustedChineseName ? (
                     <div className="truncate text-xs text-[hsl(var(--notebook-muted-ink))]">
-                      {resolveTrustedChineseName(item)}
+                      {trustedChineseName}
                       {isAlias && (
                         <span className="ml-1 text-emerald-700">← {item.alias}</span>
                       )}
                     </div>
-                  )}
+                  ) : isAlias ? (
+                    // Alias matches can arrive without a trusted name; show
+                    // the alias itself so the row is not blank.
+                    <div
+                      className="truncate text-sm text-emerald-700"
+                      data-testid={`suggestion-alias-${item.cas_number}`}
+                    >
+                      {item.alias}
+                    </div>
+                  ) : null}
                 </div>
                 <span className={`shrink-0 text-xs ${isAlias ? "text-emerald-700" : "text-[hsl(var(--notebook-action))]"}`}>
                   {isAlias ? t("autocomplete.alias") : t("autocomplete.search")}

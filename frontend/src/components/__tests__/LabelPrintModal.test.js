@@ -1412,6 +1412,79 @@ describe("LabelPrintModal", () => {
     );
   });
 
+  it("keeps the responsible profile open and in place after its last field is filled", () => {
+    const a4PrimaryConfig = {
+      ...baseConfig,
+      labelPurpose: "shipping",
+      template: "full",
+      size: "large",
+      stockPreset: "a4-primary",
+      labelWidthMm: 188,
+      labelHeightMm: 268,
+      perPage: 1,
+    };
+    const { props, rerender } = renderModal({
+      selectedForLabel: [makeChem()],
+      labelConfig: a4PrimaryConfig,
+      labProfile: { organization: "Lab A", phone: "02-1234", address: "" },
+    });
+
+    const isBefore = (first, second) =>
+      Boolean(
+        screen
+          .getByTestId(first)
+          .compareDocumentPosition(screen.getByTestId(second)) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    expect(
+      isBefore("responsible-profile-controls", "primary-print-settings"),
+    ).toBe(true);
+
+    rerender(
+      <LabelPrintModal
+        {...props}
+        labProfile={{ organization: "Lab A", phone: "02-1234", address: "Taipei" }}
+      />,
+    );
+
+    expect(screen.getByTestId("responsible-profile-status")).toHaveTextContent(
+      "Ready for complete primary",
+    );
+    expect(screen.getByTestId("responsible-profile-controls")).toHaveAttribute(
+      "open",
+    );
+    expect(
+      isBefore("responsible-profile-controls", "primary-print-settings"),
+    ).toBe(true);
+  });
+
+  it("keeps a complete responsible profile collapsed below the print settings", () => {
+    renderModal({
+      selectedForLabel: [makeChem()],
+      labelConfig: {
+        ...baseConfig,
+        labelPurpose: "shipping",
+        template: "full",
+        size: "large",
+        stockPreset: "a4-primary",
+        labelWidthMm: 188,
+        labelHeightMm: 268,
+        perPage: 1,
+      },
+      labProfile: { organization: "Lab A", phone: "02-1234", address: "Taipei" },
+    });
+
+    expect(screen.getByTestId("responsible-profile-controls")).not.toHaveAttribute(
+      "open",
+    );
+    expect(
+      screen
+        .getByTestId("primary-print-settings")
+        .compareDocumentPosition(screen.getByTestId("responsible-profile-controls")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it("keeps the responsible profile collapsed when the selected output does not require it", () => {
     renderModal({
       selectedForLabel: [makeChem()],

@@ -1349,6 +1349,66 @@ describe('ResultsTable', () => {
       expect(within(expanded).getByTestId('ghs-img-GHS07')).toBeInTheDocument();
     });
 
+    it('shows how each alternate differs from the current primary classification', () => {
+      render(
+        <ResultsTable
+          {...defaultProps}
+          results={[mockFoundResult]}
+          expandedOtherClassifications={{
+            [mockFoundResult.cas_number]: true,
+          }}
+        />
+      );
+
+      const cas = mockFoundResult.cas_number;
+      expect(
+        screen.getByTestId(`other-classifications-hint-${cas}`),
+      ).toHaveTextContent('results.otherClassificationsCompareHint');
+      // Primary has H225 + H319; alternate 2 has H302 only.
+      expect(
+        screen.getByTestId(`other-classification-diff-added-${cas}-1`),
+      ).toHaveTextContent('results.classificationDiffAdded');
+      expect(
+        screen.getByTestId(`other-classification-diff-added-${cas}-1`),
+      ).toHaveAttribute('title', 'H302 吞食有害');
+      expect(
+        screen.getByTestId(`other-classification-diff-removed-${cas}-1`),
+      ).toHaveAttribute('title', 'H225 高度易燃液體和蒸氣\nH319 造成嚴重眼睛刺激');
+      expect(
+        screen.getByTestId(`other-classification-source-${cas}-1`),
+      ).toHaveTextContent('results.sourceEcha');
+    });
+
+    it('compares against the selected alternate once the user changed the primary', () => {
+      render(
+        <ResultsTable
+          {...defaultProps}
+          results={[mockFoundResult]}
+          expandedOtherClassifications={{
+            [mockFoundResult.cas_number]: true,
+          }}
+          getEffectiveClassification={createMockGetEffective({
+            ...mockFoundResult.other_classifications[0],
+            isCustom: true,
+            customIndex: 1,
+          })}
+        />
+      );
+
+      const cas = mockFoundResult.cas_number;
+      // The default classification is now listed as the alternative, with its
+      // own source and report count.
+      expect(
+        screen.queryByTestId(`other-classification-option-${cas}-1`),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByTestId(`other-classification-diff-added-${cas}-0`),
+      ).toHaveAttribute('title', 'H225 高度易燃液體和蒸氣\nH319 造成嚴重眼睛刺激');
+      expect(
+        screen.getByTestId(`other-classification-source-${cas}-0`),
+      ).toHaveTextContent('results.sourceEcha · results.reportCountBadge');
+    });
+
     it('does not show toggle when result has no other classifications', () => {
       render(<ResultsTable {...defaultProps} results={[mockWarningResult]} />);
       expect(screen.queryByText(/results\.otherClassifications/)).not.toBeInTheDocument();

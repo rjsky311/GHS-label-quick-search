@@ -3274,7 +3274,7 @@ const buildProductionBrowserQaCase = (testCase, caseResult) => {
     testCase.productionResponsibleProfile ?? testCase.labProfile ?? null,
   mustContainCas: Boolean(caseResult.chemical.cas),
   selectors: {
-    searchInputPlaceholder: "例如: 64-17-5 或 Ethanol 或 乙醇",
+    searchInputPlaceholder: "例如 64-17-5 或 乙醇",
     firstResultCheckbox: 'input[type="checkbox"]',
     printAllButtonTestId: "print-all-with-ghs-btn",
     targetButtonName: resolveProductionTargetValue(testCase),

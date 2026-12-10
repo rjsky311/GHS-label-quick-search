@@ -59,11 +59,11 @@ export default function LabelPreviewSection({
           <p className="mt-1 text-xs leading-5 text-[hsl(var(--notebook-muted-ink))]">
             {tx(
               "label.previewInspectionHint",
-              "Fit shows the whole label first; inspect mode enlarges details for checking before printing.",
+              "Fit view shows the whole layout; Inspect view shows actual size, and you can scroll inside the frame to check details.",
             )}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           {hasMultiplePreviewPages && (
             <div
               className="notebook-control notebook-control-secondary inline-flex min-h-9 items-center gap-1 rounded-md p-1"
@@ -106,7 +106,7 @@ export default function LabelPreviewSection({
                 aria-pressed={previewZoomMode === option.value}
                 onClick={() => setPreviewZoomMode(option.value)}
                 data-testid={`preview-zoom-${option.value}`}
-                className={`notebook-control min-h-7 rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                className={`notebook-control min-h-7 whitespace-nowrap rounded px-2.5 py-1 text-xs font-medium transition-colors ${
                   previewZoomMode === option.value
                     ? "notebook-control-primary"
                     : "notebook-control-secondary"
@@ -122,7 +122,7 @@ export default function LabelPreviewSection({
       <div className="sr-only">
         {tx(
           "label.previewRealFragmentHint",
-          "This preview now reuses the same HTML fragment that gets written into the print document.",
+          "This preview is the same label that gets printed.",
         )}
       </div>
 

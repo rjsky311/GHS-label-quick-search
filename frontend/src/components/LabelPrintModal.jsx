@@ -166,6 +166,11 @@ export default function LabelPrintModal({
     useState(false);
   const [isPdfExporting, setIsPdfExporting] = useState(false);
   const [pdfExportError, setPdfExportError] = useState("");
+  // Once the responsible profile has been missing while this modal is open,
+  // keep its section open and in the same place after it is completed, so
+  // finishing the last field does not make the form jump away mid-entry.
+  const [profileNeededThisSession, setProfileNeededThisSession] =
+    useState(false);
   const prefersPdfPrimary = useMemo(isMobilePdfPreferredEnvironment, []);
 
   const tx = (key, fallback, options = {}) => {
@@ -682,6 +687,12 @@ export default function LabelPrintModal({
     outputPlan.outputKind === PRINT_OUTPUT_KIND.COMPLETE_PRIMARY;
   const responsibleProfileMissing =
     outputPlanState === PRINT_OUTPUT_PLAN_STATE.MISSING_REQUIRED_PROFILE;
+  useEffect(() => {
+    if (responsibleProfileMissing) setProfileNeededThisSession(true);
+  }, [responsibleProfileMissing]);
+  const keepResponsibleProfileInPlace =
+    responsibleProfileMissing ||
+    (responsibleProfileRequired && profileNeededThisSession);
   const responsibleProfileTone = responsibleProfileMissing
     ? "danger"
     : responsibleProfileRequired
@@ -1856,7 +1867,7 @@ export default function LabelPrintModal({
 
   const responsibleProfileControls = (
     <ResponsibleProfileControls
-      open={responsibleProfileMissing}
+      open={keepResponsibleProfileInPlace}
       tone={responsibleProfileTone}
       status={responsibleProfileStatus}
       presentCount={responsibleProfilePresentCount}
@@ -2093,7 +2104,7 @@ export default function LabelPrintModal({
         data-testid="label-modal-panel"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="notebook-print-modal-header flex shrink-0 items-center justify-between px-6 py-4">
+        <div className="notebook-print-modal-header flex shrink-0 items-center justify-between px-4 py-3 sm:px-6 sm:py-4">
           <div>
             <p className="notebook-kicker mt-0">
               03 - {tx("label.previewTitle", "Live preview")}
@@ -2104,7 +2115,7 @@ export default function LabelPrintModal({
             >
               <Tag className="h-5 w-5 text-[hsl(var(--notebook-action))]" /> {t("label.title")}
             </h2>
-            <p className="mt-1 text-sm text-[hsl(var(--notebook-muted-ink))]">
+            <p className="mt-1 hidden text-sm text-[hsl(var(--notebook-muted-ink))] sm:block">
               {tx(
                 "label.settingsPreviewIntro",
                 "The app chooses a printable output first. Adjust only when the preview needs a different physical stock.",
@@ -2158,11 +2169,11 @@ export default function LabelPrintModal({
 
               {recommendedPrintDecision}
 
-              {isProfileBlocked && responsibleProfileControls}
+              {keepResponsibleProfileInPlace && responsibleProfileControls}
 
               {primaryPrintSettings}
 
-              {!isProfileBlocked && responsibleProfileControls}
+              {!keepResponsibleProfileInPlace && responsibleProfileControls}
 
               {printDecisionDetails}
 

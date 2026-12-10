@@ -18,6 +18,11 @@ import {
   getLocalizedPictogramName,
   getLocalizedSignalWord,
 } from "@/utils/ghsText";
+import {
+  describeHazardCodes,
+  diffGhsClassification,
+} from "@/utils/ghsClassificationDiff";
+import { listGhsClassifications } from "@/utils/selectedGhsClassification";
 
 const NOTEBOOK_SURFACE_TONE =
   "border-[hsl(var(--notebook-rule)/0.64)] bg-[hsl(var(--notebook-surface)/0.5)] notebook-tone-ink";
@@ -1347,15 +1352,8 @@ export default function ResultsTable({
                       <div className="notebook-hazard-board space-y-2">
                         {(() => {
                           const effective = effectiveForRow;
-                          const allClassifications = [
-                            {
-                              pictograms: result.ghs_pictograms || [],
-                              hazard_statements: result.hazard_statements || [],
-                              signal_word: result.signal_word,
-                              signal_word_zh: result.signal_word_zh,
-                            },
-                            ...(result.other_classifications || [])
-                          ];
+                          const allClassifications =
+                            listGhsClassifications(result);
 
                         return (
                           <>
@@ -1413,6 +1411,12 @@ export default function ResultsTable({
                                     className="mt-2 max-h-72 space-y-2 overflow-y-auto rounded-md border border-[hsl(var(--notebook-rule)/0.72)] bg-[hsl(var(--notebook-surface)/0.48)] p-2"
                                     data-testid={`other-classifications-${result.cas_number}`}
                                   >
+                                    <p
+                                      className="px-0.5 text-[11px] leading-4 notebook-tone-muted"
+                                      data-testid={`other-classifications-hint-${result.cas_number}`}
+                                    >
+                                      {t("results.otherClassificationsCompareHint")}
+                                    </p>
                                     {allClassifications.map((cls, clsIdx) => {
                                       const isSelected = effective.customIndex === clsIdx;
                                       if (isSelected) return null;
@@ -1422,6 +1426,13 @@ export default function ResultsTable({
                                           : t("results.alternateClassification", {
                                               index: clsIdx + 1,
                                             });
+                                      const classificationDiff =
+                                        diffGhsClassification(effective, cls);
+                                      const optionSourceBadge = getSourceBadge(
+                                        cls.source,
+                                        t,
+                                      );
+                                      const diffTestId = `${result.cas_number}-${clsIdx}`;
 
                                       return (
                                         <div
@@ -1461,6 +1472,57 @@ export default function ResultsTable({
                                               }
                                               showCodes
                                             />
+                                            <div
+                                              className="mt-1.5 space-y-0.5 text-[11px] leading-4 notebook-tone-muted"
+                                              data-testid={`other-classification-diff-${diffTestId}`}
+                                            >
+                                              {classificationDiff.sameHazardCodes ? (
+                                                <p>{t("results.classificationDiffSameHazards")}</p>
+                                              ) : (
+                                                <>
+                                                  {classificationDiff.addedHazardCodes.length > 0 && (
+                                                    <p
+                                                      className="break-words"
+                                                      title={describeHazardCodes(
+                                                        classificationDiff.addedHazardCodes,
+                                                        [cls],
+                                                        displayLocale,
+                                                      )}
+                                                      data-testid={`other-classification-diff-added-${diffTestId}`}
+                                                    >
+                                                      {t("results.classificationDiffAdded", {
+                                                        codes: classificationDiff.addedHazardCodes.join(", "),
+                                                      })}
+                                                    </p>
+                                                  )}
+                                                  {classificationDiff.removedHazardCodes.length > 0 && (
+                                                    <p
+                                                      className="break-words"
+                                                      title={describeHazardCodes(
+                                                        classificationDiff.removedHazardCodes,
+                                                        [effective],
+                                                        displayLocale,
+                                                      )}
+                                                      data-testid={`other-classification-diff-removed-${diffTestId}`}
+                                                    >
+                                                      {t("results.classificationDiffRemoved", {
+                                                        codes: classificationDiff.removedHazardCodes.join(", "),
+                                                      })}
+                                                    </p>
+                                                  )}
+                                                </>
+                                              )}
+                                              {optionSourceBadge && (
+                                                <p data-testid={`other-classification-source-${diffTestId}`}>
+                                                  {optionSourceBadge.label}
+                                                  {cls.report_count
+                                                    ? ` · ${t("results.reportCountBadge", {
+                                                        count: cls.report_count,
+                                                      })}`
+                                                    : ""}
+                                                </p>
+                                              )}
+                                            </div>
                                           </div>
                                           <button
                                             onClick={() => onSetCustomClassification(result.cas_number, clsIdx)}
