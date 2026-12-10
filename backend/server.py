@@ -14,7 +14,7 @@ import os
 import secrets
 import logging
 from pathlib import Path
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Tuple
 import uuid
 from datetime import datetime, timezone
 import httpx
@@ -1222,7 +1222,55 @@ def _empty_ghs_report() -> Dict[str, Any]:
         "signal_word_zh": None,
         "source": None,
         "report_count": None,
+        # Who published the report (PubChem Reference.SourceName) and what the
+        # report calls the substance (Reference.Name). Display only: ranking,
+        # dedup and the frontend's saved-choice fingerprint keep using source.
+        "source_name": None,
+        "report_name": None,
     }
+
+
+def _ghs_report_references(record: Dict[str, Any]) -> Dict[Any, Tuple[Optional[str], Optional[str]]]:
+    """SourceName and Name of each reference on a PUG View record.
+
+    Provenance is display only, so a malformed reference list is ignored
+    instead of failing the hazard lookup.
+    """
+    references = record.get("Reference")
+    if not isinstance(references, list):
+        return {}
+    by_number: Dict[Any, Tuple[Optional[str], Optional[str]]] = {}
+    for reference in references:
+        if not isinstance(reference, dict):
+            continue
+        number = _ghs_reference_key(reference.get("ReferenceNumber"))
+        if number is None:
+            continue
+        source_name = reference.get("SourceName")
+        report_name = reference.get("Name")
+        by_number[number] = (
+            source_name.strip() or None if isinstance(source_name, str) else None,
+            report_name.strip() or None if isinstance(report_name, str) else None,
+        )
+    return by_number
+
+
+def _ghs_reference_key(value: Any) -> Any:
+    """A usable ReferenceNumber, or None for a missing or malformed one."""
+    if isinstance(value, bool) or not isinstance(value, (int, str)):
+        return None
+    return value
+
+
+def _ghs_report_for_reference(
+    references: Dict[Any, Tuple[Optional[str], Optional[str]]],
+    reference_number: Any,
+) -> Dict[str, Any]:
+    report = _empty_ghs_report()
+    names = references.get(reference_number) if reference_number is not None else None
+    if names:
+        report["source_name"], report["report_name"] = names
+    return report
 
 
 def _ghs_report_has_content(report: Dict[str, Any]) -> bool:
@@ -1304,6 +1352,7 @@ def extract_all_ghs_classifications(ghs_data: dict) -> List[Dict[str, Any]]:
 
     record = _ghs_payload_mapping(ghs_data.get("Record"), "Record")
     foreign_reports = foreign_report_numbers(record)
+    references = _ghs_report_references(record)
     
     try:
         sections = _ghs_payload_optional_list(record, "Section", "Record.Section")
@@ -1352,6 +1401,7 @@ def extract_all_ghs_classifications(ghs_data: dict) -> List[Dict[str, Any]]:
                             if ghs_heading == "GHS Classification":
                                 # Parse each report entry
                                 current_report = None
+                                current_reference = None
 
                                 information = _ghs_payload_optional_list(
                                     subsubsection,
@@ -1370,13 +1420,28 @@ def extract_all_ghs_classifications(ghs_data: dict) -> List[Dict[str, Any]]:
                                         "Name",
                                         f"GHS Classification.Information[{info_index}].Name",
                                     )
-                                    
+                                    # One PubChem reference is one report. Some
+                                    # reports have no Pictogram(s) entry; their
+                                    # statements and ECHA summary must not run
+                                    # into the report before them.
+                                    reference_number = _ghs_reference_key(info.get("ReferenceNumber"))
+                                    if (
+                                        current_report is not None
+                                        and reference_number is not None
+                                        and reference_number != current_reference
+                                    ):
+                                        if _ghs_report_has_content(current_report):
+                                            reports.append(current_report)
+                                        current_report = None
+                                    if current_report is None or info_name == "Pictogram(s)":
+                                        current_reference = reference_number
+
                                     if info_name == "Pictogram(s)":
                                         # Start a new report when we encounter Pictogram(s)
                                         if current_report is not None and _ghs_report_has_content(current_report):
                                             reports.append(current_report)
                                         
-                                        current_report = _empty_ghs_report()
+                                        current_report = _ghs_report_for_reference(references, current_reference)
                                         
                                         # Extract pictogram codes
                                         seen_codes = set()
@@ -1415,7 +1480,7 @@ def extract_all_ghs_classifications(ghs_data: dict) -> List[Dict[str, Any]]:
                                     
                                     elif info_name == "Signal":
                                         if current_report is None:
-                                            current_report = _empty_ghs_report()
+                                            current_report = _ghs_report_for_reference(references, current_reference)
                                         signal_translations = {"Danger": "危險", "Warning": "警告"}
                                         for markup_index, markup in enumerate(
                                             _ghs_information_markups(info, info_name)
@@ -1432,7 +1497,7 @@ def extract_all_ghs_classifications(ghs_data: dict) -> List[Dict[str, Any]]:
                                     
                                     elif info_name == "GHS Hazard Statements":
                                         if current_report is None:
-                                            current_report = _empty_ghs_report()
+                                            current_report = _ghs_report_for_reference(references, current_reference)
                                         seen_codes = set()
                                         for markup_index, markup in enumerate(
                                             _ghs_information_markups(info, info_name)
@@ -1455,7 +1520,7 @@ def extract_all_ghs_classifications(ghs_data: dict) -> List[Dict[str, Any]]:
                                     
                                     elif info_name == "Precautionary Statement Codes":
                                         if current_report is None:
-                                            current_report = _empty_ghs_report()
+                                            current_report = _ghs_report_for_reference(references, current_reference)
                                         # PubChem returns P-codes as a comma-separated
                                         # list in a single StringWithMarkup.String,
                                         # e.g. "P210, P233, P240, P303+P361+P353, and P501".
@@ -1484,7 +1549,7 @@ def extract_all_ghs_classifications(ghs_data: dict) -> List[Dict[str, Any]]:
 
                                     elif info_name == "ECHA C&L Notifications Summary":
                                         if current_report is None:
-                                            current_report = _empty_ghs_report()
+                                            current_report = _ghs_report_for_reference(references, current_reference)
                                         for markup_index, markup in enumerate(
                                             _ghs_information_markups(info, info_name)
                                         ):
@@ -2115,6 +2180,8 @@ async def search_chemical(cas_number: str, http_client: httpx.AsyncClient) -> Ch
     primary_signal_zh = None
     primary_source: Optional[str] = None
     primary_report_count: Optional[str] = None
+    primary_source_name: Optional[str] = None
+    primary_report_name: Optional[str] = None
     other_classifications = []
 
     if all_classifications:
@@ -2130,6 +2197,8 @@ async def search_chemical(cas_number: str, http_client: httpx.AsyncClient) -> Ch
         primary_signal_zh = primary.get("signal_word_zh")
         primary_source = primary.get("source")
         primary_report_count = primary.get("report_count")
+        primary_source_name = primary.get("source_name")
+        primary_report_name = primary.get("report_name")
 
         # Dedup using the full signature (pictograms + signal + h-codes + source).
         seen_signatures = {_classification_signature(primary)}
@@ -2148,6 +2217,8 @@ async def search_chemical(cas_number: str, http_client: httpx.AsyncClient) -> Ch
                 signal_word_zh=report.get("signal_word_zh"),
                 source=report.get("source"),
                 report_count=report.get("report_count"),
+                source_name=report.get("source_name"),
+                report_name=report.get("report_name"),
             ))
 
     text_only_review_required = bool(
@@ -2195,6 +2266,8 @@ async def search_chemical(cas_number: str, http_client: httpx.AsyncClient) -> Ch
         found=True,
         primary_source=primary_source,
         primary_report_count=primary_report_count,
+        primary_source_name=primary_source_name,
+        primary_report_name=primary_report_name,
         retrieved_at=retrieved_at,
         cache_hit=cache_hit,
         reference_links=_build_reference_links(normalized_cas, cid, name_en),

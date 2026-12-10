@@ -82,6 +82,11 @@ class GHSReport(BaseModel):
     signal_word_zh: Optional[str] = None
     source: Optional[str] = None
     report_count: Optional[str] = None
+    # Who published the report and what it calls the substance (PubChem
+    # Reference SourceName and Name). Display only; source stays the key for
+    # ranking, dedup and saved classification choices.
+    source_name: Optional[str] = None
+    report_name: Optional[str] = None
 
 
 class ChemicalResult(BaseModel):
@@ -101,6 +106,8 @@ class ChemicalResult(BaseModel):
     upstream_error: bool = False
     primary_source: Optional[str] = None
     primary_report_count: Optional[str] = None
+    primary_source_name: Optional[str] = None
+    primary_report_name: Optional[str] = None
     retrieved_at: Optional[str] = None
     cache_hit: bool = False
     reference_links: List[Dict[str, Any]] = []
