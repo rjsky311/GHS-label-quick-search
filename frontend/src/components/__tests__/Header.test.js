@@ -83,7 +83,7 @@ describe('Header', () => {
       const button = screen.getByTestId(testId);
       const label = button.querySelector('span');
       expect(button).toHaveClass('notebook-control', 'notebook-control-utility');
-      expect(button).toHaveClass('min-w-[4.25rem]', 'shrink-0', 'sm:min-w-28');
+      expect(button).toHaveClass('min-w-[3.75rem]', 'flex-1', 'shrink-0', 'sm:min-w-28', 'sm:flex-none');
       expect(button.querySelector('svg')).toHaveClass('shrink-0');
       expect(button).toHaveTextContent(labelText);
       expect(label).not.toHaveClass('hidden');

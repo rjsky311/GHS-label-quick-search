@@ -36,6 +36,7 @@ import {
   modalViewportPanelClassName,
 } from "@/components/ui/modalViewport";
 import useFocusTrap from "@/hooks/useFocusTrap";
+import { listGhsClassifications } from "@/utils/selectedGhsClassification";
 import {
   getLocalizedNames,
   getLocalizedPictogramName,
@@ -119,16 +120,9 @@ export default function DetailModal({
     isCustom: false,
     customIndex: 0,
   };
-  const allClassifications = [
-    {
-      pictograms: result.ghs_pictograms || [],
-      hazard_statements: result.hazard_statements || [],
-      precautionary_statements: result.precautionary_statements || [],
-      signal_word: result.signal_word,
-      signal_word_zh: result.signal_word_zh,
-    },
-    ...(result.other_classifications || [])
-  ];
+  // Same list (and the same primary source) the rest of the app uses, so a
+  // choice or note saved from here matches the stored classification.
+  const allClassifications = listGhsClassifications(result);
   const effectiveHasGhsData = hasGhsData(effective);
   const effectiveHasPictograms = hasPictogramData(effective);
   const canPrintHazardLabel = result.found && effectiveHasGhsData;

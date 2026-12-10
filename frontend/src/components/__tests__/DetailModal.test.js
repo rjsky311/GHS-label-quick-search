@@ -19,7 +19,12 @@ jest.mock('../ClassificationComparisonTable', () => {
     return (
       <div data-testid="comparison-table" data-mode={props.mode}>
         {props.columns.map((col, i) => (
-          <div key={i} data-testid={`comparison-col-${i}`}>
+          <div
+            key={i}
+            data-testid={`comparison-col-${i}`}
+            data-source={col.classification?.source || ''}
+            data-report-count={col.classification?.report_count || ''}
+          >
             {col.label}
             {col.classification?.signal_word_zh && (
               <span data-testid={`comparison-signal-${i}`}>{col.classification.signal_word_zh}</span>
@@ -486,6 +491,39 @@ describe('DetailModal', () => {
     it('shows custom settings section when has_multiple_classifications is true', () => {
       render(<DetailModal {...defaultProps} result={mockFoundResult} />);
       expect(screen.getByText('detail.customSettings')).toBeInTheDocument();
+    });
+
+    it('passes the primary source and report count to the default comparison column', () => {
+      render(<DetailModal {...defaultProps} result={mockFoundResult} />);
+
+      // Without these the comparison showed "source not labelled" and "no
+      // report count" for the default classification.
+      expect(screen.getByTestId('comparison-col-0')).toHaveAttribute(
+        'data-source',
+        mockFoundResult.primary_source,
+      );
+      expect(screen.getByTestId('comparison-col-0')).toHaveAttribute(
+        'data-report-count',
+        mockFoundResult.primary_report_count,
+      );
+    });
+
+    it('saves a note on the default classification with its primary source', () => {
+      render(<DetailModal {...defaultProps} result={mockFoundResult} />);
+
+      fireEvent.change(screen.getByPlaceholderText('detail.customNotePlaceholder'), {
+        target: { value: 'Checked against SDS' },
+      });
+
+      expect(defaultProps.onSetCustomClassification).toHaveBeenCalledWith(
+        mockFoundResult.cas_number,
+        0,
+        'Checked against SDS',
+        expect.objectContaining({
+          source: mockFoundResult.primary_source,
+          report_count: mockFoundResult.primary_report_count,
+        }),
+      );
     });
 
     it('does not show custom settings section when has_multiple_classifications is false', () => {

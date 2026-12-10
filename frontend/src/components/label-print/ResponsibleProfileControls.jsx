@@ -132,7 +132,7 @@ export default function ResponsibleProfileControls({
             {required
               ? tx(
                   "label.profileRequiredHint",
-                  "Complete primary labels need this identity before printing.",
+                  "Complete primary labels must name who is responsible. For a bottle as purchased, use the manufacturer or supplier (name, phone, and address are on its original label or in section 1 of the SDS). For a container you filled or prepared, use the responsible lab.",
                 )
               : tx(
                   "label.profileOptionalHint",
