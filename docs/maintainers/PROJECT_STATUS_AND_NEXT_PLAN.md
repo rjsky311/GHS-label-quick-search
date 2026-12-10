@@ -46,10 +46,12 @@ release and acceptance by Claude. Backend code and label content did not change.
   pictograms, H-codes, signal word; 70 with pictograms). 27 differ from the 11-05 audit
   only in their list of other classifications. The backend is unchanged, so this is
   PubChem data that changed since 11-05, not this release.
-- Dictionary audit from the release Mac did not finish: 1,415 of 1,754 rows answered and
-  none needs a person for its content; 339 got HTTP 503 from PubChem after the run hit
-  its request limit, so the drifted reagents are not yet checked for unread other
-  reports. Rerun `audit_dictionary_resolution.py` once PubChem answers.
+- Dictionary audit at the release SHA passed after a rerun: 1,754 rows, 1,584 with hazard
+  data, 0 need a person, 0 common reagent changes, 0 stale reviewed rows. The first pass
+  ran alongside the acceptance scripts at concurrency 8; PubChem answered HTTP 503 for
+  339 rows and kept refusing this Mac for about an hour, so those rows were rerun at
+  concurrency 2 once it answered. The drifted other classifications therefore name no
+  unread report.
 
 ## QA script fix — 2026-11-06
 
