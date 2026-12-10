@@ -82,6 +82,11 @@ describe("classificationEvidence", () => {
     expect(
       getClassificationPublisher({ source_name: "New Zealand EPA" }),
     ).toEqual({ key: "other", labelKey: null, name: "New Zealand EPA" });
+    // Whole words only (review finding): "United" is not NITE.
+    expect(
+      publisherOf("United States Environmental Protection Agency"),
+    ).toBe("other");
+    expect(publisherOf("PubChem")).toBe("pubchem");
     expect(getClassificationPublisher({})).toEqual({
       key: "unknown",
       labelKey: null,

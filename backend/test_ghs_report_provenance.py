@@ -283,3 +283,83 @@ async def test_a_report_about_another_substance_stays_out_with_its_provenance(mo
 
     assert result.primary_report_name == "Sodium chloride (EC: 231-598-3)"
     assert result.other_classifications == []
+
+
+def test_a_report_is_its_reference_even_when_entries_are_not_next_to_each_other():
+    """Review finding: a note or another report's entry between a report's own entries."""
+    data = _record(
+        1,
+        [(1, ECHA, "Acid (EC: 1)"), (2, NITE, "Acid - FY2020")],
+        [
+            _info("Pictogram(s)", 1, icons=["GHS05"]),
+            _info("Note", 2, ["A note filed under the next reference."]),
+            _info("GHS Hazard Statements", 2, ["H402: Harmful to aquatic life"]),
+            _info("GHS Hazard Statements", 1, ["H314: Causes severe skin burns and eye damage"]),
+        ],
+    )
+
+    reports = srv.extract_all_ghs_classifications(data)
+
+    assert [(report["report_name"], [p["code"] for p in report["pictograms"]], _codes(report)) for report in reports] == [
+        ("Acid (EC: 1)", ["GHS05"], ["H314"]),
+        ("Acid - FY2020", [], ["H402"]),
+    ]
+
+
+def test_two_pictogram_entries_of_one_reference_stay_one_report():
+    data = _record(
+        1,
+        [(1, ECHA, "Acid (EC: 1)")],
+        [
+            _info("Pictogram(s)", 1, icons=["GHS05"]),
+            _info("Pictogram(s)", 1, icons=["GHS06", "GHS05"]),
+            _info("GHS Hazard Statements", 1, ["H314: Causes severe skin burns", "H331: Toxic if inhaled"]),
+            _info("GHS Hazard Statements", 1, ["H314: Causes severe skin burns"]),
+        ],
+    )
+
+    reports = srv.extract_all_ghs_classifications(data)
+
+    assert len(reports) == 1
+    assert [p["code"] for p in reports[0]["pictograms"]] == ["GHS05", "GHS06"]
+    assert _codes(reports[0]) == ["H314", "H331"]
+
+
+@pytest.mark.parametrize("bad", [[2], "1", True, 1.0, {"n": 1}])
+def test_a_malformed_reference_number_fails_closed(bad):
+    data = _ammonia_shape()
+    information = data["Record"]["Section"][0]["Section"][0]["Section"][0]["Information"]
+    information[-1]["ReferenceNumber"] = bad
+
+    with pytest.raises(srv.PubChemPayloadError):
+        srv.extract_all_ghs_classifications(data)
+
+
+def test_entries_with_and_without_reference_numbers_fail_closed():
+    data = _ammonia_shape()
+    information = data["Record"]["Section"][0]["Section"][0]["Section"][0]["Information"]
+    del information[-1]["ReferenceNumber"]
+
+    with pytest.raises(srv.PubChemPayloadError):
+        srv.extract_all_ghs_classifications(data)
+
+
+def test_a_note_without_a_reference_number_is_still_ignored():
+    data = _ammonia_shape()
+    information = data["Record"]["Section"][0]["Section"][0]["Section"][0]["Information"]
+    del information[0]["ReferenceNumber"]
+
+    assert [_codes(report) for report in srv.extract_all_ghs_classifications(data)] == [["H280", "H400"], ["H402"]]
+
+
+async def test_an_unencodable_source_name_is_dropped_not_a_failed_search(monkeypatch):
+    import json
+
+    data = _dichloromethane_shape()
+    data["Record"]["Reference"][1]["SourceName"] = json.loads('"European Chemicals Agency \\ud800"')
+
+    result = await _search(monkeypatch, data)
+
+    assert result.primary_source_name is None
+    assert result.primary_report_name == "Dichloromethane (EC: 200-838-9)"
+    json.dumps(result.model_dump(), ensure_ascii=False).encode("utf-8")

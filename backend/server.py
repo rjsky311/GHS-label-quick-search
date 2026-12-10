@@ -1243,23 +1243,32 @@ def _ghs_report_references(record: Dict[str, Any]) -> Dict[Any, Tuple[Optional[s
     for reference in references:
         if not isinstance(reference, dict):
             continue
-        number = _ghs_reference_key(reference.get("ReferenceNumber"))
-        if number is None:
+        number = reference.get("ReferenceNumber")
+        if isinstance(number, bool) or not isinstance(number, int):
             continue
-        source_name = reference.get("SourceName")
-        report_name = reference.get("Name")
         by_number[number] = (
-            source_name.strip() or None if isinstance(source_name, str) else None,
-            report_name.strip() or None if isinstance(report_name, str) else None,
+            _ghs_display_text(reference.get("SourceName")),
+            _ghs_display_text(reference.get("Name")),
         )
     return by_number
 
 
-def _ghs_reference_key(value: Any) -> Any:
-    """A usable ReferenceNumber, or None for a missing or malformed one."""
-    if isinstance(value, bool) or not isinstance(value, (int, str)):
+def _ghs_display_text(value: Any) -> Optional[str]:
+    """A provenance string fit for the API, or None.
+
+    A string the response cannot encode (a lone surrogate from a JSON escape)
+    is dropped rather than failing the whole search at serialization.
+    """
+    if not isinstance(value, str):
         return None
-    return value
+    text = value.strip()
+    if not text:
+        return None
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return None
+    return text
 
 
 def _ghs_report_for_reference(
@@ -1336,6 +1345,170 @@ def _ghs_information_markups(
     ]
 
 
+_GHS_REPORT_FIELDS = frozenset(
+    {
+        "Pictogram(s)",
+        "Signal",
+        "GHS Hazard Statements",
+        "Precautionary Statement Codes",
+        "ECHA C&L Notifications Summary",
+    }
+)
+_GHS_SIGNAL_TRANSLATIONS = {"Danger": "危險", "Warning": "警告"}
+
+
+def _ghs_information_reference(info: Dict[str, Any], path: str) -> Optional[int]:
+    """The report a classification entry belongs to; None when PubChem gives none."""
+    value = info.get("ReferenceNumber")
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise PubChemPayloadError(
+            f"PubChem GHS payload has invalid {path}.ReferenceNumber value"
+        )
+    return value
+
+
+def _new_ghs_report_seen() -> Dict[str, set]:
+    return {"pictograms": set(), "hazards": set(), "precautions": set()}
+
+
+def _apply_ghs_information(
+    report: Dict[str, Any],
+    info_name: str,
+    info: Dict[str, Any],
+    seen: Dict[str, set],
+) -> None:
+    """Add one GHS Classification entry to the report it belongs to."""
+    markups = _ghs_information_markups(info, info_name)
+    if info_name == "Pictogram(s)":
+        for markup_index, markup in enumerate(markups):
+            extras = _ghs_payload_optional_list(
+                markup,
+                "Markup",
+                f"{info_name}.Value.StringWithMarkup[{markup_index}].Markup",
+            )
+            for extra_index, raw_extra in enumerate(extras):
+                extra = _ghs_payload_mapping(
+                    raw_extra,
+                    f"{info_name}.Markup[{extra_index}]",
+                )
+                markup_type = _ghs_payload_optional_string(
+                    extra,
+                    "Type",
+                    f"{info_name}.Markup[{extra_index}].Type",
+                )
+                if markup_type != "Icon":
+                    continue
+                url = _ghs_payload_optional_string(
+                    extra,
+                    "URL",
+                    f"{info_name}.Markup[{extra_index}].URL",
+                )
+                match = re.search(r'(GHS\d{2})', url)
+                if not match:
+                    continue
+                pic_code = match.group(1)
+                if pic_code in GHS_PICTOGRAMS and pic_code not in seen["pictograms"]:
+                    seen["pictograms"].add(pic_code)
+                    report["pictograms"].append({
+                        "code": pic_code,
+                        **GHS_PICTOGRAMS[pic_code]
+                    })
+        return
+
+    for markup_index, markup in enumerate(markups):
+        text = _ghs_payload_optional_string(
+            markup,
+            "String",
+            f"{info_name}.Value.StringWithMarkup[{markup_index}].String",
+        )
+        if info_name == "Signal":
+            # Danger outranks Warning if one report ever gives both.
+            if text and (report["signal_word"] is None or text == "Danger"):
+                report["signal_word"] = text
+                report["signal_word_zh"] = _GHS_SIGNAL_TRANSLATIONS.get(text, text)
+                break
+        elif info_name == "GHS Hazard Statements":
+            for h_match in H_CODE_PATTERN.finditer(text):
+                h_code = h_match.group(0)
+                if h_code not in seen["hazards"]:
+                    seen["hazards"].add(h_code)
+                    zh_text = H_CODE_TRANSLATIONS.get(h_code, "")
+                    report["hazard_statements"].append({
+                        "code": h_code,
+                        "text_en": text,
+                        "text_zh": zh_text if zh_text else H_CODE_MISSING_TEXT_ZH
+                    })
+        elif info_name == "Precautionary Statement Codes":
+            # PubChem returns P-codes as a comma-separated list in a single
+            # StringWithMarkup.String, e.g. "P210, P233, P240, P303+P361+P353,
+            # and P501". Combined codes like P301+P310 are kept intact.
+            for p_match in re.finditer(r'(P\d{3}(?:\+P\d{3})*)', text):
+                p_code = p_match.group(1)
+                if p_code not in seen["precautions"]:
+                    seen["precautions"].add(p_code)
+                    en_text = P_CODE_TEXTS_EN.get(p_code, "")
+                    zh_text = P_CODE_TRANSLATIONS.get(p_code, "")
+                    report["precautionary_statements"].append({
+                        "code": p_code,
+                        "text_en": en_text if en_text else p_code,
+                        "text_zh": zh_text if zh_text else p_code,
+                    })
+        elif info_name == "ECHA C&L Notifications Summary":
+            if text and report["source"] is None:
+                report["source"] = text
+                count_match = re.search(r'(\d+)\s*report', text.lower())
+                if count_match:
+                    report["report_count"] = count_match.group(1)
+                break
+
+
+def _ghs_reports_from_entries(
+    entries: List[Tuple[Optional[int], str, Dict[str, Any]]],
+    references: Dict[Any, Tuple[Optional[str], Optional[str]]],
+) -> List[Dict[str, Any]]:
+    """Group a GHS Classification section's entries into reports.
+
+    PubChem gives every entry the ReferenceNumber of the report it comes from,
+    and one reference is one report. Grouping on it keeps a report that has
+    no Pictogram(s) entry (an ECHA report with only H codes, a NITE revision)
+    from running into the report before it. Payloads without reference
+    numbers keep the older rule: a Pictogram(s) entry starts a report. A mix
+    of the two cannot be attributed, so it fails closed.
+    """
+    reports: List[Dict[str, Any]] = []
+    with_reference = [reference for reference, _, _ in entries if reference is not None]
+    if with_reference:
+        if len(with_reference) != len(entries):
+            raise PubChemPayloadError(
+                "PubChem GHS payload mixes entries with and without ReferenceNumber"
+            )
+        grouped: Dict[int, List[Tuple[str, Dict[str, Any]]]] = {}
+        for reference, info_name, info in entries:
+            grouped.setdefault(reference, []).append((info_name, info))
+        for reference, items in grouped.items():
+            report = _ghs_report_for_reference(references, reference)
+            seen = _new_ghs_report_seen()
+            for info_name, info in items:
+                _apply_ghs_information(report, info_name, info, seen)
+            reports.append(report)
+        return reports
+
+    current_report: Optional[Dict[str, Any]] = None
+    seen = _new_ghs_report_seen()
+    for _, info_name, info in entries:
+        if current_report is None or info_name == "Pictogram(s)":
+            if current_report is not None:
+                reports.append(current_report)
+            current_report = _empty_ghs_report()
+            seen = _new_ghs_report_seen()
+        _apply_ghs_information(current_report, info_name, info, seen)
+    if current_report is not None:
+        reports.append(current_report)
+    return reports
+
+
 def extract_all_ghs_classifications(ghs_data: dict) -> List[Dict[str, Any]]:
     """
     Extract ALL GHS classification reports from PubChem data.
@@ -1399,176 +1572,27 @@ def extract_all_ghs_classifications(ghs_data: dict) -> List[Dict[str, Any]]:
                                 f"Hazards Identification.Section[{ghs_index}].TOCHeading",
                             )
                             if ghs_heading == "GHS Classification":
-                                # Parse each report entry
-                                current_report = None
-                                current_reference = None
-
                                 information = _ghs_payload_optional_list(
                                     subsubsection,
                                     "Information",
                                     "GHS Classification.Information",
                                 )
+                                entries = []
                                 for info_index, raw_info in enumerate(information):
-                                    info = _ghs_payload_mapping(
-                                        raw_info,
-                                        f"GHS Classification.Information[{info_index}]",
-                                    )
-                                    if foreign_reports and info.get("ReferenceNumber") in foreign_reports:
-                                        continue
+                                    info_path = f"GHS Classification.Information[{info_index}]"
+                                    info = _ghs_payload_mapping(raw_info, info_path)
                                     info_name = _ghs_payload_optional_string(
                                         info,
                                         "Name",
-                                        f"GHS Classification.Information[{info_index}].Name",
+                                        f"{info_path}.Name",
                                     )
-                                    # One PubChem reference is one report. Some
-                                    # reports have no Pictogram(s) entry; their
-                                    # statements and ECHA summary must not run
-                                    # into the report before them.
-                                    reference_number = _ghs_reference_key(info.get("ReferenceNumber"))
-                                    if (
-                                        current_report is not None
-                                        and reference_number is not None
-                                        and reference_number != current_reference
-                                    ):
-                                        if _ghs_report_has_content(current_report):
-                                            reports.append(current_report)
-                                        current_report = None
-                                    if current_report is None or info_name == "Pictogram(s)":
-                                        current_reference = reference_number
-
-                                    if info_name == "Pictogram(s)":
-                                        # Start a new report when we encounter Pictogram(s)
-                                        if current_report is not None and _ghs_report_has_content(current_report):
-                                            reports.append(current_report)
-                                        
-                                        current_report = _ghs_report_for_reference(references, current_reference)
-                                        
-                                        # Extract pictogram codes
-                                        seen_codes = set()
-                                        markups = _ghs_information_markups(info, info_name)
-                                        for markup_index, markup in enumerate(markups):
-                                            extras = _ghs_payload_optional_list(
-                                                markup,
-                                                "Markup",
-                                                f"{info_name}.Value.StringWithMarkup[{markup_index}].Markup",
-                                            )
-                                            for extra_index, raw_extra in enumerate(extras):
-                                                extra = _ghs_payload_mapping(
-                                                    raw_extra,
-                                                    f"{info_name}.Markup[{extra_index}]",
-                                                )
-                                                markup_type = _ghs_payload_optional_string(
-                                                    extra,
-                                                    "Type",
-                                                    f"{info_name}.Markup[{extra_index}].Type",
-                                                )
-                                                if markup_type == "Icon":
-                                                    url = _ghs_payload_optional_string(
-                                                        extra,
-                                                        "URL",
-                                                        f"{info_name}.Markup[{extra_index}].URL",
-                                                    )
-                                                    match = re.search(r'(GHS\d{2})', url)
-                                                    if match:
-                                                        pic_code = match.group(1)
-                                                        if pic_code in GHS_PICTOGRAMS and pic_code not in seen_codes:
-                                                            seen_codes.add(pic_code)
-                                                            current_report["pictograms"].append({
-                                                                "code": pic_code,
-                                                                **GHS_PICTOGRAMS[pic_code]
-                                                            })
-                                    
-                                    elif info_name == "Signal":
-                                        if current_report is None:
-                                            current_report = _ghs_report_for_reference(references, current_reference)
-                                        signal_translations = {"Danger": "危險", "Warning": "警告"}
-                                        for markup_index, markup in enumerate(
-                                            _ghs_information_markups(info, info_name)
-                                        ):
-                                            signal = _ghs_payload_optional_string(
-                                                markup,
-                                                "String",
-                                                f"{info_name}.Value.StringWithMarkup[{markup_index}].String",
-                                            )
-                                            if signal:
-                                                current_report["signal_word"] = signal
-                                                current_report["signal_word_zh"] = signal_translations.get(signal, signal)
-                                                break
-                                    
-                                    elif info_name == "GHS Hazard Statements":
-                                        if current_report is None:
-                                            current_report = _ghs_report_for_reference(references, current_reference)
-                                        seen_codes = set()
-                                        for markup_index, markup in enumerate(
-                                            _ghs_information_markups(info, info_name)
-                                        ):
-                                            text = _ghs_payload_optional_string(
-                                                markup,
-                                                "String",
-                                                f"{info_name}.Value.StringWithMarkup[{markup_index}].String",
-                                            )
-                                            for h_match in H_CODE_PATTERN.finditer(text):
-                                                h_code = h_match.group(0)
-                                                if h_code not in seen_codes:
-                                                    seen_codes.add(h_code)
-                                                    zh_text = H_CODE_TRANSLATIONS.get(h_code, "")
-                                                    current_report["hazard_statements"].append({
-                                                        "code": h_code,
-                                                        "text_en": text,
-                                                        "text_zh": zh_text if zh_text else H_CODE_MISSING_TEXT_ZH
-                                                    })
-                                    
-                                    elif info_name == "Precautionary Statement Codes":
-                                        if current_report is None:
-                                            current_report = _ghs_report_for_reference(references, current_reference)
-                                        # PubChem returns P-codes as a comma-separated
-                                        # list in a single StringWithMarkup.String,
-                                        # e.g. "P210, P233, P240, P303+P361+P353, and P501".
-                                        # Combined codes like P301+P310 are kept intact.
-                                        seen_p = set()
-                                        for markup_index, markup in enumerate(
-                                            _ghs_information_markups(info, info_name)
-                                        ):
-                                            text = _ghs_payload_optional_string(
-                                                markup,
-                                                "String",
-                                                f"{info_name}.Value.StringWithMarkup[{markup_index}].String",
-                                            )
-                                            # Extract every P-code token (single or combined)
-                                            for p_match in re.finditer(r'(P\d{3}(?:\+P\d{3})*)', text):
-                                                p_code = p_match.group(1)
-                                                if p_code not in seen_p:
-                                                    seen_p.add(p_code)
-                                                    en_text = P_CODE_TEXTS_EN.get(p_code, "")
-                                                    zh_text = P_CODE_TRANSLATIONS.get(p_code, "")
-                                                    current_report["precautionary_statements"].append({
-                                                        "code": p_code,
-                                                        "text_en": en_text if en_text else p_code,
-                                                        "text_zh": zh_text if zh_text else p_code,
-                                                    })
-
-                                    elif info_name == "ECHA C&L Notifications Summary":
-                                        if current_report is None:
-                                            current_report = _ghs_report_for_reference(references, current_reference)
-                                        for markup_index, markup in enumerate(
-                                            _ghs_information_markups(info, info_name)
-                                        ):
-                                            text = _ghs_payload_optional_string(
-                                                markup,
-                                                "String",
-                                                f"{info_name}.Value.StringWithMarkup[{markup_index}].String",
-                                            )
-                                            if text:
-                                                current_report["source"] = text
-                                                # Extract report count if available
-                                                count_match = re.search(r'(\d+)\s*report', text.lower())
-                                                if count_match:
-                                                    current_report["report_count"] = count_match.group(1)
-                                                break
-                                
-                                # Don't forget the last report
-                                if current_report is not None and _ghs_report_has_content(current_report):
-                                    reports.append(current_report)
+                                    if info_name not in _GHS_REPORT_FIELDS:
+                                        continue
+                                    reference_number = _ghs_information_reference(info, info_path)
+                                    if foreign_reports and reference_number in foreign_reports:
+                                        continue
+                                    entries.append((reference_number, info_name, info))
+                                reports.extend(_ghs_reports_from_entries(entries, references))
     
     except (AttributeError, TypeError) as e:
         logger.error(f"Error extracting GHS classifications: {e}")

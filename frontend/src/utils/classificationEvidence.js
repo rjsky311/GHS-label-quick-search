@@ -28,15 +28,16 @@ export function classifySource(source) {
 
 const cleanText = (value) => (typeof value === "string" ? value.trim() : "");
 
-// Publishers PubChem names in a GHS report's Reference.SourceName. The ECHA
-// report's own `source` is its C&L notification summary, which names ECHA.
+// Publishers PubChem names in a GHS report's Reference.SourceName. Whole
+// words only: "United States EPA" is not NITE. A report without a publisher
+// falls back to its source text, where the ECHA summary names ECHA.
 const SOURCE_PUBLISHERS = Object.freeze([
-  { key: "echa", labelKey: "results.sourceEcha", marker: "echa" },
-  { key: "nite", labelKey: "results.sourceNite", marker: "nite" },
-  { key: "eu-clp", labelKey: "results.sourceEuClp", marker: "1272/2008" },
-  { key: "hcis", labelKey: "results.sourceHcis", marker: "hcis" },
-  { key: "hsdb", labelKey: "results.sourceHsdb", marker: "hsdb" },
-  { key: "pubchem", labelKey: "results.sourcePubChem", marker: "pubchem" },
+  { key: "echa", labelKey: "results.sourceEcha", pattern: /\becha\b/i },
+  { key: "nite", labelKey: "results.sourceNite", pattern: /\bnite\b/i },
+  { key: "eu-clp", labelKey: "results.sourceEuClp", pattern: /\b1272\/2008\b/ },
+  { key: "hcis", labelKey: "results.sourceHcis", pattern: /\bhcis\b/i },
+  { key: "hsdb", labelKey: "results.sourceHsdb", pattern: /\bhsdb\b/i },
+  { key: "pubchem", labelKey: "results.sourcePubChem", pattern: /\bpubchem\b/i },
 ]);
 
 /**
@@ -46,17 +47,15 @@ const SOURCE_PUBLISHERS = Object.freeze([
 export function getClassificationPublisher(classification = {}) {
   const sourceText = cleanText(classification?.source);
   const sourceName = cleanText(classification?.source_name);
-  const haystack = `${sourceText} ${sourceName}`.toLowerCase();
+  const basis = sourceName || sourceText;
+  if (!basis) return { key: "unknown", labelKey: null, name: "" };
   const known = SOURCE_PUBLISHERS.find((publisher) =>
-    haystack.includes(publisher.marker),
+    publisher.pattern.test(basis),
   );
   if (known) {
     return { key: known.key, labelKey: known.labelKey, name: sourceName };
   }
-  if (sourceName || sourceText) {
-    return { key: "other", labelKey: null, name: sourceName || sourceText };
-  }
-  return { key: "unknown", labelKey: null, name: "" };
+  return { key: "other", labelKey: null, name: basis };
 }
 
 export function getClassificationPublisherLabel(classification, t) {

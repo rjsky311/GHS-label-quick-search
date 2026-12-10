@@ -99,12 +99,25 @@ def hazard_reports(ghs_data: Dict[str, Any]) -> List[Dict[str, Any]]:
     return reports
 
 
-def main_report_names(reports: List[Dict[str, Any]], hazards: Iterable[str]) -> List[Optional[str]]:
+def main_report_names(
+    reports: List[Dict[str, Any]],
+    hazards: Iterable[str],
+    primary_report_name: Optional[str] = None,
+) -> List[Optional[str]]:
     """Names of the reports the main classification can have come from.
 
-    The parser does not keep a report's name, so this matches on H codes. When
-    none matches, every report counts, which can only flag more.
+    The site names its main report (primary_report_name). Rows written before
+    it did, or a report whose name PubChem left out, match on H codes instead.
+    When none matches, every report counts, which can only flag more.
     """
+    if primary_report_name:
+        named = [
+            report["name"]
+            for report in reports
+            if (report["name"] or "").strip() == primary_report_name
+        ]
+        if named:
+            return named[:1]
     shown = set(hazards)
     matching = [report["name"] for report in reports if set(report["codes"]) == shown]
     return matching or [report["name"] for report in reports]
@@ -140,11 +153,11 @@ def review_reasons(row: Dict[str, Any]) -> List[str]:
     reports = row.get("reports") or []
     off_record = [
         name
-        for name in main_report_names(reports, row.get("hazards") or [])
+        for name in main_report_names(reports, row.get("hazards") or [], row.get("primary_report_name"))
         if not report_is_on_record(name, *synonyms_and_title)
     ]
     # Several reports can match, and one on the record is enough.
-    if off_record and len(off_record) == len(main_report_names(reports, row.get("hazards") or [])):
+    if off_record and len(off_record) == len(main_report_names(reports, row.get("hazards") or [], row.get("primary_report_name"))):
         reasons.append("the main classification's report names something else: " + "; ".join(off_record[:3]))
     return reasons
 
@@ -154,7 +167,13 @@ def other_reports_off_record(row: Dict[str, Any]) -> List[str]:
 
     A report without H codes gives the site nothing to offer, so it does not count.
     """
-    main = set(main_report_names(row.get("reports") or [], row.get("hazards") or []))
+    main = set(
+        main_report_names(
+            row.get("reports") or [],
+            row.get("hazards") or [],
+            row.get("primary_report_name"),
+        )
+    )
     return [
         report["name"]
         for report in row.get("reports") or []
@@ -255,6 +274,7 @@ async def audit_row(srv: Any, cas: str, client: httpx.AsyncClient) -> Dict[str, 
         "signal": result.signal_word,
         "primary_source": result.primary_source,
         "primary_report_count": result.primary_report_count,
+        "primary_report_name": result.primary_report_name,
         "other_reports": [
             {"pictograms": sorted(_code(p) for p in o.pictograms or []), "hazards": sorted(_code(h) for h in o.hazard_statements or [])}
             for o in result.other_classifications or []
