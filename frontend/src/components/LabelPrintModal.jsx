@@ -59,6 +59,7 @@ import {
   modalViewportPanelClassName,
 } from "@/components/ui/modalViewport";
 import MultipleGhsPrintWarning from "@/components/label-print/MultipleGhsPrintWarning";
+import ReprintClassificationWarning from "@/components/label-print/ReprintClassificationWarning";
 import SelectedLabelsControls from "@/components/label-print/SelectedLabelsControls";
 import StaleClassificationPrintWarning from "@/components/label-print/StaleClassificationPrintWarning";
 import StockSizeSelector from "@/components/label-print/StockSizeSelector";
@@ -73,6 +74,11 @@ import {
 import {
   BATCH_PRINT_REPRESENTATIVE,
 } from "@/utils/printBatchPlanner";
+import { resolveEffectiveChemicalForPrint } from "@/utils/printContentModel";
+import {
+  getReprintClassificationDifferences,
+  isReprintClassificationConfirmed,
+} from "@/utils/printHistorySelection";
 import {
   PRINT_CONTENT_ROLE,
   PRINT_HAZARD_TEXT_MODE,
@@ -316,12 +322,18 @@ export default function LabelPrintModal({
     t,
   );
   const visibleRecentPrints = recentPrints.slice(0, 5);
+  const reprintClassificationDifferences = useMemo(
+    () => getReprintClassificationDifferences(selectedForLabel, customGHSSettings),
+    [selectedForLabel, customGHSSettings],
+  );
   const unconfirmedMultipleGhsItems = useMemo(
     () =>
       selectedForLabel.filter(
         (chem) =>
           hasMultipleGhsClassificationOptions(chem) &&
-          !hasManualGhsClassificationChoice(chem, customGHSSettings),
+          !(chem.print_history_selection
+            ? isReprintClassificationConfirmed(chem, customGHSSettings)
+            : hasManualGhsClassificationChoice(chem, customGHSSettings)),
       ),
     [selectedForLabel, customGHSSettings],
   );
@@ -482,7 +494,10 @@ export default function LabelPrintModal({
     labelQuantities,
     selectedForLabel,
   });
-  const previewChem = activeBatchPreviewItem?.chemical || firstSelectedChem;
+  const previewChem = resolveEffectiveChemicalForPrint(
+    activeBatchPreviewItem?.chemical || firstSelectedChem,
+    customGHSSettings,
+  );
   const batchItemsNeedingReview = hasBatchPrintPlan
     ? batchPrintPlan.items.filter(
         (item) => item.requiresAcknowledgement || item.excluded,
@@ -2084,6 +2099,9 @@ export default function LabelPrintModal({
           items={unconfirmedMultipleGhsItems}
           examples={multipleGhsWarningExamples}
           remainingCount={multipleGhsWarningRemainingCount}
+          isReprint={unconfirmedMultipleGhsItems.some(
+            (chem) => chem.print_history_selection,
+          )}
           tx={tx}
         />
 
@@ -2167,6 +2185,12 @@ export default function LabelPrintModal({
                   tx={tx}
                 />
 
+                <ReprintClassificationWarning
+                  differences={reprintClassificationDifferences}
+                  locale={currentLocale}
+                  tx={tx}
+                />
+
                 {printBlockedFeedback}
 
                 <StaleClassificationPrintWarning
@@ -2201,7 +2225,9 @@ export default function LabelPrintModal({
                 onToggleSelectForLabel={onToggleSelectForLabel}
                 plannedPrintLabelCount={plannedPrintLabelCount}
                 plannedPrintPageCount={plannedPrintPageCount}
-                selectedForLabel={selectedForLabel}
+                selectedForLabel={selectedForLabel.map((chem) =>
+                  resolveEffectiveChemicalForPrint(chem, customGHSSettings),
+                )}
                 t={t}
                 totalLabels={totalLabels}
                 tx={tx}

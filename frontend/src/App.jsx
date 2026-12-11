@@ -32,6 +32,7 @@ import {
 } from "@/constants/ghs";
 import { resolveEffectiveChemicalForPrint } from "@/utils/printContentModel";
 import { rehydrateHistoricalPrintItems } from "@/utils/printStorage";
+import { dropPrintHistorySelections } from "@/utils/printHistorySelection";
 import { hasGhsData } from "@/utils/ghsAvailability";
 import { getDataQualityIssues } from "@/utils/dataQuality";
 import {
@@ -1247,14 +1248,6 @@ function App() {
           return;
         }
 
-        refreshed.classificationSelections.forEach((selection) => {
-          setCustomClassification(
-            selection.casNumber,
-            selection.selectedIndex,
-            selection.note,
-            selection.classification,
-          );
-        });
         loadRecentPrint(record);
         setSelectedForLabel(refreshed.items);
         setShowLabelModal(true);
@@ -1277,7 +1270,6 @@ function App() {
       invalidateFavoritePrintLookup,
       isCanceledRequest,
       loadRecentPrint,
-      setCustomClassification,
       setSelectedForLabel,
       t,
     ],
@@ -1468,14 +1460,26 @@ function App() {
   // Decision locked in plan v2: "prepared flow is one-shot ephemeral".
   // We do NOT attempt to restore a previous selection snapshot.
   const handleCloseLabelModal = useCallback(() => {
+    // Drop a print-history lookup still in flight, so it cannot reopen the
+    // panel or change the selection behind it.
+    invalidateFavoritePrintLookup();
     setShowLabelModal(false);
     setPrintBlockedInfo(null);
     if (preparedFlowActive) {
       setSelectedForLabel([]);
       setLabelQuantities({});
       setPreparedFlowActive(false);
+      return;
     }
-  }, [preparedFlowActive, setSelectedForLabel, setLabelQuantities]);
+    // A reprint ends with the panel. The chemicals stay selected and go back
+    // to the choices saved for them.
+    setSelectedForLabel(dropPrintHistorySelections);
+  }, [
+    invalidateFavoritePrintLookup,
+    preparedFlowActive,
+    setSelectedForLabel,
+    setLabelQuantities,
+  ]);
 
   const handleClearFavorites = useCallback(() => {
     invalidateFavoritePrintLookup();
