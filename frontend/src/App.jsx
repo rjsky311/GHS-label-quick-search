@@ -1436,6 +1436,9 @@ function App() {
   // Decision locked in plan v2: "prepared flow is one-shot ephemeral".
   // We do NOT attempt to restore a previous selection snapshot.
   const handleCloseLabelModal = useCallback(() => {
+    // Drop a print-history lookup still in flight, so it cannot reopen the
+    // panel or change the selection behind it.
+    invalidateFavoritePrintLookup();
     setShowLabelModal(false);
     setPrintBlockedInfo(null);
     if (preparedFlowActive) {
@@ -1447,7 +1450,12 @@ function App() {
     // A reprint ends with the panel. The chemicals stay selected and go back
     // to the choices saved for them.
     setSelectedForLabel(dropPrintHistorySelections);
-  }, [preparedFlowActive, setSelectedForLabel, setLabelQuantities]);
+  }, [
+    invalidateFavoritePrintLookup,
+    preparedFlowActive,
+    setSelectedForLabel,
+    setLabelQuantities,
+  ]);
 
   const handleClearFavorites = useCallback(() => {
     invalidateFavoritePrintLookup();

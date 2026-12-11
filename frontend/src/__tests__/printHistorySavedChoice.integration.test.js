@@ -259,6 +259,38 @@ describe("loading a print-history entry", () => {
     expect(storedSettings()).toBe(before);
   });
 
+  it("ignores a lookup that answers after the print panel was closed", async () => {
+    store(RECENT_PRINTS_KEY, [buildJob()]);
+    await openPrintPanelFromResults();
+    let answer;
+    axios.post.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+
+    await loadRecentPrint();
+    await closePrintPanel();
+    await act(async () => answer({ data: [lookup] }));
+
+    expect(screen.queryByTestId("label-modal-panel")).not.toBeInTheDocument();
+    await reopenPrintPanel();
+    expect(screen.getByTestId("print-multiple-ghs-warning")).toHaveTextContent(
+      "system-suggested primary classification",
+    );
+  });
+
+  it("describes the reprinted classification in the selected list", async () => {
+    const result = buildLookup([{ ...suggested, pictograms: [] }, alternate]);
+    store(RECENT_PRINTS_KEY, [buildJob(choiceOf(alternate, 1), result)]);
+
+    await openPrintPanelFromResults(result);
+    const list = () => screen.getByTestId("selected-labels-controls");
+    expect(list()).not.toHaveTextContent("label.pictogramCount");
+    await loadRecentPrint();
+    expect(list()).toHaveTextContent("label.pictogramCount");
+  });
+
   it("still blocks a job whose classification PubChem no longer lists", async () => {
     store(SETTINGS_KEY, choiceOf(alternate, 1, "Only for this supplier SDS"));
     store(RECENT_PRINTS_KEY, [

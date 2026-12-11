@@ -72,6 +72,7 @@ import {
 import {
   BATCH_PRINT_REPRESENTATIVE,
 } from "@/utils/printBatchPlanner";
+import { resolveEffectiveChemicalForPrint } from "@/utils/printContentModel";
 import {
   getReprintClassificationDifferences,
   isReprintClassificationConfirmed,
@@ -483,7 +484,10 @@ export default function LabelPrintModal({
     labelQuantities,
     selectedForLabel,
   });
-  const previewChem = activeBatchPreviewItem?.chemical || firstSelectedChem;
+  const previewChem = resolveEffectiveChemicalForPrint(
+    activeBatchPreviewItem?.chemical || firstSelectedChem,
+    customGHSSettings,
+  );
   const batchItemsNeedingReview = hasBatchPrintPlan
     ? batchPrintPlan.items.filter(
         (item) => item.requiresAcknowledgement || item.excluded,
@@ -2205,7 +2209,9 @@ export default function LabelPrintModal({
                 onToggleSelectForLabel={onToggleSelectForLabel}
                 plannedPrintLabelCount={plannedPrintLabelCount}
                 plannedPrintPageCount={plannedPrintPageCount}
-                selectedForLabel={selectedForLabel}
+                selectedForLabel={selectedForLabel.map((chem) =>
+                  resolveEffectiveChemicalForPrint(chem, customGHSSettings),
+                )}
                 t={t}
                 totalLabels={totalLabels}
                 tx={tx}
