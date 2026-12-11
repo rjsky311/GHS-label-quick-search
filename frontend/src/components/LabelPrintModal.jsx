@@ -32,6 +32,7 @@ import {
   getPrintTargetForConfig,
   getQrTargetRoleLabel,
   getQrTargetSourceLabel,
+  getStaleGhsClassificationItems,
   interpolateText,
   hasManualGhsClassificationChoice,
   hasMultipleGhsClassificationOptions,
@@ -59,6 +60,7 @@ import {
 } from "@/components/ui/modalViewport";
 import MultipleGhsPrintWarning from "@/components/label-print/MultipleGhsPrintWarning";
 import SelectedLabelsControls from "@/components/label-print/SelectedLabelsControls";
+import StaleClassificationPrintWarning from "@/components/label-print/StaleClassificationPrintWarning";
 import StockSizeSelector from "@/components/label-print/StockSizeSelector";
 import {
   PrintRunSummary,
@@ -323,13 +325,21 @@ export default function LabelPrintModal({
       ),
     [selectedForLabel, customGHSSettings],
   );
-  const multipleGhsWarningExamples = unconfirmedMultipleGhsItems
-    .slice(0, 3)
-    .map((chem) => {
-      const names = buildDisplayNames(chem, "both", currentLocale);
-      return [chem.cas_number, names[0]].filter(Boolean).join(" · ");
-    })
-    .filter(Boolean);
+  const staleClassificationItems = useMemo(
+    () => getStaleGhsClassificationItems(selectedForLabel, customGHSSettings),
+    [selectedForLabel, customGHSSettings],
+  );
+  const describeWarningExamples = (items) =>
+    items
+      .slice(0, 3)
+      .map((chem) => {
+        const names = buildDisplayNames(chem, "both", currentLocale);
+        return [chem.cas_number, names[0]].filter(Boolean).join(" · ");
+      })
+      .filter(Boolean);
+  const multipleGhsWarningExamples = describeWarningExamples(
+    unconfirmedMultipleGhsItems,
+  );
   const multipleGhsWarningRemainingCount = Math.max(
     0,
     unconfirmedMultipleGhsItems.length - multipleGhsWarningExamples.length,
@@ -2158,6 +2168,12 @@ export default function LabelPrintModal({
                 />
 
                 {printBlockedFeedback}
+
+                <StaleClassificationPrintWarning
+                  items={staleClassificationItems}
+                  describeExamples={describeWarningExamples}
+                  tx={tx}
+                />
 
                 <LabelOutputSelector
                   currentStockName={currentStockName}

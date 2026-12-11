@@ -1409,6 +1409,129 @@ describe('ResultsTable', () => {
       ).toHaveTextContent('results.sourceEcha · results.reportCountBadge');
     });
 
+    it('saves the chosen classification itself, not only its position', () => {
+      render(
+        <ResultsTable
+          {...defaultProps}
+          results={[mockFoundResult]}
+          expandedOtherClassifications={{
+            [mockFoundResult.cas_number]: true,
+          }}
+        />
+      );
+
+      fireEvent.click(screen.getByText('results.setAsPrimary'));
+
+      expect(defaultProps.onSetCustomClassification).toHaveBeenCalledWith(
+        mockFoundResult.cas_number,
+        1,
+        '',
+        mockFoundResult.other_classifications[0],
+      );
+    });
+
+    it('says when a saved choice no longer matches and confirms the shown one in place', () => {
+      const cas = mockFoundResult.cas_number;
+      render(
+        <ResultsTable
+          {...defaultProps}
+          results={[mockFoundResult]}
+          getEffectiveClassification={createMockGetEffective({
+            staleSelection: true,
+            staleNote: 'supplier SDS',
+          })}
+        />
+      );
+
+      const notice = screen.getByTestId(`stale-classification-${cas}`);
+      expect(notice).toHaveTextContent('classificationChoice.staleTitle');
+      expect(notice).toHaveTextContent('classificationChoice.staleBody');
+      expect(notice).toHaveTextContent('classificationChoice.staleNote');
+      expect(
+        screen.getByTestId(`data-quality-chip-stale-classification-choice-${cas}`),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId(`classification-state-${cas}`)).toHaveTextContent(
+        'results.classificationStateSystemSuggested',
+      );
+      // One explanation per row, not the notice and the generic guidance.
+      expect(
+        screen.queryByTestId(`data-quality-next-action-${cas}`),
+      ).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId(`stale-classification-${cas}-confirm`));
+      expect(defaultProps.onSetCustomClassification).toHaveBeenCalledWith(
+        cas,
+        0,
+        'supplier SDS',
+        expect.objectContaining({
+          pictograms: mockFoundResult.ghs_pictograms,
+          source: mockFoundResult.primary_source,
+        }),
+      );
+    });
+
+    it('asks again for a choice that was saved by position only', () => {
+      const cas = mockFoundResult.cas_number;
+      render(
+        <ResultsTable
+          {...defaultProps}
+          results={[mockFoundResult]}
+          getEffectiveClassification={createMockGetEffective({
+            ...mockFoundResult.other_classifications[0],
+            isCustom: true,
+            customIndex: 1,
+            staleSelection: true,
+            note: 'supplier SDS',
+            staleNote: 'supplier SDS',
+          })}
+        />
+      );
+
+      const notice = screen.getByTestId(`stale-classification-${cas}`);
+      expect(notice).toHaveTextContent('classificationChoice.positionTitle');
+      expect(notice).toHaveTextContent('classificationChoice.staleNote');
+      // Not "user-confirmed", and not "system-suggested" either.
+      expect(
+        screen.queryByTestId(`classification-state-${cas}`),
+      ).not.toBeInTheDocument();
+      const row = screen.getByTestId(`result-ghs-visual-${cas}`).closest('tr');
+      expect(row.innerHTML).not.toContain('results.customMarker');
+      expect(row).not.toHaveTextContent('supplier SDS');
+
+      fireEvent.click(screen.getByTestId(`stale-classification-${cas}-confirm`));
+      expect(defaultProps.onSetCustomClassification).toHaveBeenCalledWith(
+        cas,
+        1,
+        'supplier SDS',
+        mockFoundResult.other_classifications[0],
+      );
+    });
+
+    it('keeps the earlier note when another classification replaces a lost choice', () => {
+      render(
+        <ResultsTable
+          {...defaultProps}
+          results={[mockFoundResult]}
+          expandedOtherClassifications={{
+            [mockFoundResult.cas_number]: true,
+          }}
+          getEffectiveClassification={createMockGetEffective({
+            staleSelection: true,
+            staleNote: 'supplier SDS',
+          })}
+        />
+      );
+
+      fireEvent.click(screen.getByText('results.setAsPrimary'));
+
+      expect(defaultProps.onSetCustomClassification).toHaveBeenCalledWith(
+        mockFoundResult.cas_number,
+        1,
+        'supplier SDS',
+        mockFoundResult.other_classifications[0],
+      );
+    });
+
     it('does not show toggle when result has no other classifications', () => {
       render(<ResultsTable {...defaultProps} results={[mockWarningResult]} />);
       expect(screen.queryByText(/results\.otherClassifications/)).not.toBeInTheDocument();

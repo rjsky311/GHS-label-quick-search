@@ -516,6 +516,10 @@ Frontend:
 - Effective custom classification choices carry their own source/report-count
   evidence through result rows, Detail provenance, print preparation, and
   export preparation.
+- A saved classification choice matches the same codes and source, ignoring
+  ECHA notification counts. When nothing matches, or only a list position was
+  saved, the result row, Detail, and the print panel ask the user to confirm
+  again; what is shown instead is never treated as confirmed.
 - Print planner blocks unavailable/unverified source data from hazard-label
   output.
 - Display-name helpers reject fake Chinese names that are English-only
