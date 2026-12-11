@@ -61,7 +61,11 @@ export function resolveSelectedGhsClassification(
   if (!chemical) return null;
 
   const classifications = listGhsClassifications(chemical);
-  const setting = customGHSSettings?.[chemical.cas_number];
+  // A reprint carries the classification of the job it was loaded from. It
+  // counts for that print only, so it wins here and is never saved.
+  const setting =
+    chemical.print_history_selection ||
+    customGHSSettings?.[chemical.cas_number];
   const requestedFingerprint =
     typeof setting?.classificationFingerprint === "string"
       ? setting.classificationFingerprint.trim()
@@ -98,6 +102,9 @@ export function resolveSelectedGhsClassification(
     report_count: selected.report_count,
     isCustom: Boolean(hasFingerprintMatch || hasRequestedIndex),
     customIndex: selectedIndex,
+    isConfirmed:
+      Boolean(hasFingerprintMatch || hasRequestedIndex) &&
+      setting.confirmed !== false,
     classificationFingerprint: getGhsClassificationFingerprint(selected),
     note:
       hasFingerprintMatch || hasRequestedIndex ? setting.note : undefined,
@@ -122,6 +129,10 @@ export function applySelectedGhsClassification(
     primary_report_count: selected.report_count || chemical.primary_report_count,
     selected_classification_index: selected.customIndex,
     selected_classification_fingerprint: selected.classificationFingerprint,
+    // A choice that has to be confirmed again (`staleSelection`) is applied
+    // but does not count as confirmed.
+    selected_classification_confirmed:
+      selected.isConfirmed && !selected.staleSelection,
     ...(chemical.primary_solvent_base_fingerprint
       ? { primary_solvent_base_fingerprint: selected.classificationFingerprint }
       : {}),

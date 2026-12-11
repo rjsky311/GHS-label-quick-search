@@ -518,6 +518,11 @@ Frontend:
   export preparation.
 - Print planner blocks unavailable/unverified source data from hazard-label
   output.
+- Loading a print-history job applies its classification and note to that
+  reprint only; the saved choices stay as they are. The record says whether the
+  classification had been confirmed, an unconfirmed one brings the multiple-GHS
+  warning back, and the print panel says when the reprint differs from the
+  saved choice or the current suggestion.
 - Display-name helpers reject fake Chinese names that are English-only
   placeholders, and small-label output omits the Chinese line instead of
   duplicating English.
