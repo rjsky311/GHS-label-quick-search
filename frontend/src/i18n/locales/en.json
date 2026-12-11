@@ -129,7 +129,7 @@
   "classificationChoice.staleBody": "The system-suggested primary is showing now, not the one you chose before. Check it against section 2 of your SDS: if it matches, choose “Use this one”; if not, pick from the other classifications.",
   "classificationChoice.staleBodySingle": "PubChem now lists only this classification, not the one you chose before. Check it against section 2 of your SDS before choosing “Use this one”.",
   "classificationChoice.positionTitle": "This classification choice was saved by an earlier version that only kept its position in the list. Please confirm again.",
-  "classificationChoice.positionBody": "The one now at that position ({{name}}) is showing, which may not be the one you chose before. Check it against section 2 of your SDS: if it matches, choose “Use this one”; if not, pick another.",
+  "classificationChoice.positionBody": "The one now at that position ({{name}}) is showing, which may not be the one you chose before. Check it against section 2 of your SDS before choosing “Use this one”.",
   "classificationChoice.staleNote": "Note saved with the earlier choice: {{note}}",
   "classificationChoice.staleConfirm": "Use this one",
   "results.printLabel": "Print Labels",

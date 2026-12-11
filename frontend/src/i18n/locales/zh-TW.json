@@ -129,7 +129,7 @@
   "classificationChoice.staleBody": "現在顯示的是系統建議的主要分類，不是之前選的那一組。對照 SDS 第 2 節：相符就按「確認用這組」，不符就從其他分類改選。",
   "classificationChoice.staleBodySingle": "PubChem 現在只列出這一組分類，不是之前選的那一組。對照 SDS 第 2 節，相符再按「確認用這組」。",
   "classificationChoice.positionTitle": "這筆的分類選擇是舊版存的，只記了排在第幾組，請重新確認。",
-  "classificationChoice.positionBody": "現在顯示的是目前排在那個位置的「{{name}}」，不一定是之前選的那一組。對照 SDS 第 2 節：相符就按「確認用這組」，不符就改選其他分類。",
+  "classificationChoice.positionBody": "現在顯示的是目前排在那個位置的「{{name}}」，不一定是之前選的那一組。對照 SDS 第 2 節，相符再按「確認用這組」。",
   "classificationChoice.staleNote": "之前存的備註：{{note}}",
   "classificationChoice.staleConfirm": "確認用這組",
   "results.printLabel": "列印標籤",

@@ -42,7 +42,7 @@ export default function StaleClassificationNotice({
               ? t("classificationChoice.staleBody")
               : t("classificationChoice.staleBodySingle")}
         </p>
-        {effective.staleNote && !isPositionOnly && (
+        {effective.staleNote && (
           <p className="mt-1 break-words">
             {t("classificationChoice.staleNote", { note: effective.staleNote })}
           </p>

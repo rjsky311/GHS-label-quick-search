@@ -56,6 +56,9 @@ const getSourceSummary = (source, t) => {
 };
 
 const getClassificationSummary = (effective, reportCount, t) => {
+  if (effective?.staleSelection) {
+    return t("dataQuality.issue.staleClassificationChoice");
+  }
   if (effective?.isCustom) return t("detail.trustCustomOverride");
   if (!hasGhsData(effective)) return t("detail.trustNoGhs");
   if (reportCount) return t("detail.trustReportCount", { count: reportCount });
@@ -629,7 +632,7 @@ export default function DetailModal({
             <div>
               <h3 className="mb-3 text-sm font-medium text-[hsl(var(--notebook-muted-ink))]">
                 {t("detail.hazardStatements")}
-                {effective.isCustom && (
+                {effective.isCustom && !effective.staleSelection && (
                   <span className="ml-2 text-[hsl(var(--notebook-action))]">{t("detail.customHazardNote")}</span>
                 )}
               </h3>

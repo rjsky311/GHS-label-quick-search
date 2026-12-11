@@ -1481,23 +1481,28 @@ describe('ResultsTable', () => {
             isCustom: true,
             customIndex: 1,
             staleSelection: true,
+            note: 'supplier SDS',
+            staleNote: 'supplier SDS',
           })}
         />
       );
 
-      expect(
-        screen.getByTestId(`stale-classification-${cas}`),
-      ).toHaveTextContent('classificationChoice.positionTitle');
+      const notice = screen.getByTestId(`stale-classification-${cas}`);
+      expect(notice).toHaveTextContent('classificationChoice.positionTitle');
+      expect(notice).toHaveTextContent('classificationChoice.staleNote');
       // Not "user-confirmed", and not "system-suggested" either.
       expect(
         screen.queryByTestId(`classification-state-${cas}`),
       ).not.toBeInTheDocument();
+      const row = screen.getByTestId(`result-ghs-visual-${cas}`).closest('tr');
+      expect(row.innerHTML).not.toContain('results.customMarker');
+      expect(row).not.toHaveTextContent('supplier SDS');
 
       fireEvent.click(screen.getByTestId(`stale-classification-${cas}-confirm`));
       expect(defaultProps.onSetCustomClassification).toHaveBeenCalledWith(
         cas,
         1,
-        '',
+        'supplier SDS',
         mockFoundResult.other_classifications[0],
       );
     });

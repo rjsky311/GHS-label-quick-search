@@ -1395,11 +1395,17 @@ export default function ResultsTable({
                               <GHSPictogramStrip
                                 pictograms={effective.pictograms || []}
                                 size="md"
-                                variant={effective.isCustom ? "custom" : "primary"}
+                                variant={
+                                  effective.isCustom && !effective.staleSelection
+                                    ? "custom"
+                                    : "primary"
+                                }
                                 markerTitle={
-                                  effective.isCustom
-                                    ? t("results.customMarker")
-                                    : t("results.defaultMarker")
+                                  !effective.isCustom
+                                    ? t("results.defaultMarker")
+                                    : effective.staleSelection
+                                      ? t("dataQuality.issue.staleClassificationChoice")
+                                      : t("results.customMarker")
                                 }
                                 getName={(pic) =>
                                   getLocalizedPictogramName(pic, displayLocale)
@@ -1415,7 +1421,8 @@ export default function ResultsTable({
                                 </button>
                               )}
                             </div>
-                            {effective.note && (
+                            {/* While unconfirmed, the notice shows the note instead. */}
+                            {effective.note && !effective.staleSelection && (
                               <div className="flex items-center gap-1 text-xs notebook-tone-action"><PenLine className="h-3 w-3" /> {effective.note}</div>
                             )}
 

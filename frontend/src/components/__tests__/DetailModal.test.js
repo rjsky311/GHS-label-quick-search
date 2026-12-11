@@ -631,6 +631,29 @@ describe('DetailModal', () => {
         },
       );
 
+      it('does not call a position-only choice the user\'s selection', () => {
+        render(
+          <DetailModal
+            {...defaultProps}
+            customGHSSettings={{
+              [mockFoundResult.cas_number]: { selectedIndex: 1 },
+            }}
+            getEffectiveClassification={createMockGetEffective({
+              isCustom: true,
+              customIndex: 1,
+              staleSelection: true,
+            })}
+          />,
+        );
+
+        expect(screen.getByTestId('detail-trust-classification')).toHaveTextContent(
+          'dataQuality.issue.staleClassificationChoice',
+        );
+        expect(
+          screen.queryByText('detail.customHazardNote'),
+        ).not.toBeInTheDocument();
+      });
+
       it('can be settled when only one classification is left', () => {
         render(
           <DetailModal
