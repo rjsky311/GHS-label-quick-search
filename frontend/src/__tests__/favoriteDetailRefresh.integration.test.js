@@ -327,6 +327,9 @@ describe("opening a favorite's detail view", () => {
       fireEvent.click(screen.getAllByText("favorites.printLabel")[1]);
     });
     await screen.findByTestId("label-modal-panel");
+    expect(
+      screen.queryByRole("dialog", { name: "favorites.title" }),
+    ).not.toBeInTheDocument();
 
     await act(async () => detailLookup.resolve({ data: freshResult }));
     expect(searchCalls()[0][1].signal.aborted).toBe(true);
