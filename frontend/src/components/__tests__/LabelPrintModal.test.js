@@ -8,6 +8,7 @@ import {
   RecommendedOutputSummary,
 } from "../label-print/LabelPrintOutcomeSections";
 import PrintOutputPlanDetails from "../label-print/PrintOutputPlanDetails";
+import { getGhsClassificationFingerprint } from "@/utils/selectedGhsClassification";
 
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -1139,6 +1140,95 @@ describe("LabelPrintModal", () => {
     expect(
       screen.queryByTestId("print-multiple-ghs-warning"),
     ).not.toBeInTheDocument();
+  });
+
+  describe("a saved classification choice that no longer matches PubChem", () => {
+    const savedAlternate = {
+      pictograms: [{ code: "GHS05" }],
+      hazard_statements: [{ code: "H314", text_en: "Causes burns." }],
+      precautionary_statements: [],
+      signal_word: "Danger",
+      source:
+        "Aggregated GHS information provided per 54 reports by companies from 6 notifications to the ECHA C&L Inventory.",
+    };
+    const customGHSSettings = {
+      "7647-01-0": {
+        selectedIndex: 1,
+        note: "Matches the supplier SDS",
+        classificationFingerprint:
+          getGhsClassificationFingerprint(savedAlternate),
+      },
+    };
+    const makeHydrochloricAcid = (otherClassifications) =>
+      makeChem({
+        cas_number: "7647-01-0",
+        name_en: "Hydrochloric acid",
+        has_multiple_classifications: otherClassifications.length > 0,
+        other_classifications: otherClassifications,
+      });
+
+    it("brings back the multiple-GHS warning and says the choice was lost", () => {
+      renderModal({
+        selectedForLabel: [
+          makeHydrochloricAcid([
+            {
+              ...savedAlternate,
+              hazard_statements: [
+                { code: "H314", text_en: "Causes burns." },
+                { code: "H335", text_en: "May irritate the airways." },
+              ],
+            },
+          ]),
+        ],
+        customGHSSettings,
+      });
+
+      expect(screen.getByTestId("print-multiple-ghs-warning")).toHaveTextContent(
+        "1 item(s) have multiple GHS versions",
+      );
+      const notice = screen.getByTestId("print-stale-classification-warning");
+      expect(notice).toHaveTextContent("no longer match");
+      expect(notice).toHaveTextContent("7647-01-0 · Hydrochloric acid");
+      // Not folded away with the print decision notes.
+      expect(notice.closest("details")).toBeNull();
+      expectNoFixedLightToneClasses(notice);
+    });
+
+    it("still says so when PubChem now lists a single classification", () => {
+      renderModal({
+        selectedForLabel: [makeHydrochloricAcid([])],
+        customGHSSettings,
+      });
+
+      expect(
+        screen.getByTestId("print-stale-classification-warning"),
+      ).toHaveTextContent("7647-01-0");
+      expect(
+        screen.queryByTestId("print-multiple-ghs-warning"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("stays quiet when only the ECHA notification count changed", () => {
+      renderModal({
+        selectedForLabel: [
+          makeHydrochloricAcid([
+            {
+              ...savedAlternate,
+              source:
+                "Aggregated GHS information provided per 61 reports by companies from 7 notifications to the ECHA C&L Inventory.",
+            },
+          ]),
+        ],
+        customGHSSettings,
+      });
+
+      expect(
+        screen.queryByTestId("print-stale-classification-warning"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("print-multiple-ghs-warning"),
+      ).not.toBeInTheDocument();
+    });
   });
 
   it("summarizes continuation output using the actual expanded label count", () => {

@@ -1,6 +1,7 @@
 import { Tag, FileSpreadsheet, FileText, Star, X, PenLine, Filter, ArrowUpDown, ArrowUp, ArrowDown, Search, ShieldCheck, LayoutGrid, Printer, ChevronDown, ChevronRight, ExternalLink, Info } from "@/components/icons";
 import { useTranslation } from "react-i18next";
 import GHSPictogramStrip from "@/components/GHSPictogramStrip";
+import StaleClassificationNotice from "@/components/StaleClassificationNotice";
 import SubstanceScopeNotes from "@/components/SubstanceScopeNotes";
 import { Button } from "@/components/ui/button";
 import { getPubChemSDSUrl } from "@/utils/sdsLinks";
@@ -88,6 +89,7 @@ const getReviewNextActionLabel = (type, t) => {
     "no-ghs-data": t("results.reviewActionReportNoGhs"),
     "ghs-text-no-pictograms": t("results.reviewActionReviewPictograms"),
     "source-conflict": t("results.reviewActionReviewSourceConflict"),
+    "stale-classification-choice": t("results.reviewActionReconfirmGhs"),
     "multiple-classifications": t("results.reviewActionConfirmMultipleGhs"),
     "missing-chinese-name": t("results.reviewActionReportChineseName"),
   };
@@ -569,6 +571,12 @@ export default function ResultsTable({
   const renderReviewGuidance = (issues, testIdKey, result) => {
     const primaryIssue = getPrimaryReviewIssue(issues);
     if (!primaryIssue) return null;
+    // The row's own notice already gives the reason and the next step.
+    if (
+      primaryIssue.type === DATA_QUALITY_ISSUE_TYPES.STALE_CLASSIFICATION_CHOICE
+    ) {
+      return null;
+    }
     const label = getDataQualityIssueLabel(primaryIssue.type, t);
     const nextAction = getReviewNextActionLabel(primaryIssue.type, t);
 
@@ -1293,6 +1301,27 @@ export default function ResultsTable({
                           )}
                           {renderDataQualityIssues(dataQualityIssues, rowKey, result)}
                           {renderClassificationState(result, effectiveForRow, rowKey)}
+                          {effectiveForRow?.staleSelection && (
+                            <div className="mt-2">
+                              <StaleClassificationNotice
+                                effective={effectiveForRow}
+                                hasAlternatives={
+                                  listGhsClassifications(result).length > 1
+                                }
+                                onConfirm={() =>
+                                  onSetCustomClassification(
+                                    result.cas_number,
+                                    effectiveForRow.customIndex,
+                                    effectiveForRow.staleNote || "",
+                                    listGhsClassifications(result)[
+                                      effectiveForRow.customIndex
+                                    ],
+                                  )
+                                }
+                                testId={`stale-classification-${rowKey}`}
+                              />
+                            </div>
+                          )}
                           {renderReviewGuidance(dataQualityIssues, rowKey, result)}
                         </div>
                       );
@@ -1525,7 +1554,16 @@ export default function ResultsTable({
                                             </div>
                                           </div>
                                           <button
-                                            onClick={() => onSetCustomClassification(result.cas_number, clsIdx)}
+                                            onClick={() =>
+                                              // Save what was chosen, not only its
+                                              // position: the list can reorder.
+                                              onSetCustomClassification(
+                                                result.cas_number,
+                                                clsIdx,
+                                                effective.staleNote || "",
+                                                cls,
+                                              )
+                                            }
                                             className="shrink-0 rounded-md border border-[hsl(var(--notebook-action-border)/0.42)] bg-[hsl(var(--notebook-action-soft)/0.62)] px-2.5 py-1.5 text-xs font-medium notebook-tone-action transition-colors hover:border-[hsl(var(--notebook-action-border)/0.62)] hover:bg-[hsl(var(--notebook-action-soft))]"
                                             title={t("detail.setAsMain")}
                                           >

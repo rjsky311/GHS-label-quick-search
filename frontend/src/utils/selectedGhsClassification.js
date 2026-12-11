@@ -33,6 +33,8 @@ const normalizeFingerprintCodes = (items = []) =>
     ),
   ].sort();
 
+const FINGERPRINT_PREFIX = "ghs-classification.v1:";
+
 export function getGhsClassificationFingerprint(classification = {}) {
   // A classification that a prepared solution merged with its solvent's
   // hazards keeps the identity of the parent classification it came from,
@@ -43,7 +45,7 @@ export function getGhsClassificationFingerprint(classification = {}) {
   ) {
     return classification.solvent_base_fingerprint;
   }
-  return `ghs-classification.v1:${JSON.stringify({
+  return `${FINGERPRINT_PREFIX}${JSON.stringify({
     source: normalizeFingerprintText(classification.source),
     pictograms: normalizeFingerprintCodes(classification.pictograms),
     signalWord: normalizeFingerprintText(classification.signal_word),
@@ -54,6 +56,51 @@ export function getGhsClassificationFingerprint(classification = {}) {
   })}`;
 }
 
+/**
+ * What a stored fingerprint says about the label: every code it holds, and
+ * who published it. An ECHA report's source is PubChem's notification
+ * summary, whose counts and wording change with every ECHA update while the
+ * classification itself does not, so any ECHA summary counts as "echa".
+ */
+const getFingerprintIdentity = (fingerprint) => {
+  if (!fingerprint.startsWith(FINGERPRINT_PREFIX)) return "";
+  try {
+    const { source, ...labelContent } = JSON.parse(
+      fingerprint.slice(FINGERPRINT_PREFIX.length),
+    );
+    return JSON.stringify({
+      source: /\becha\b/.test(source) ? "echa" : source,
+      ...labelContent,
+    });
+  } catch {
+    return "";
+  }
+};
+
+/**
+ * Find the classification a saved fingerprint stands for. An exact match
+ * wins; otherwise the same codes from the same publisher. The stored format
+ * stays as it is, so choices and print history saved by earlier releases
+ * still match, and an earlier release can still read new ones.
+ */
+const findClassificationIndex = (classifications, savedFingerprint) => {
+  const fingerprints = classifications.map(getGhsClassificationFingerprint);
+  const exactIndex = fingerprints.indexOf(savedFingerprint);
+  if (exactIndex >= 0) return exactIndex;
+
+  const savedIdentity = getFingerprintIdentity(savedFingerprint);
+  if (!savedIdentity) return -1;
+  return fingerprints.findIndex(
+    (fingerprint) => getFingerprintIdentity(fingerprint) === savedIdentity,
+  );
+};
+
+/**
+ * The classification to show and print. `staleSelection` is true when the
+ * user saved a choice that none of the current classifications match: the
+ * default is returned, and callers must say so instead of treating it as
+ * confirmed. `staleNote` is the note saved with that lost choice.
+ */
 export function resolveSelectedGhsClassification(
   chemical,
   customGHSSettings = {},
@@ -67,11 +114,7 @@ export function resolveSelectedGhsClassification(
       ? setting.classificationFingerprint.trim()
       : "";
   const fingerprintIndex = requestedFingerprint
-    ? classifications.findIndex(
-        (classification) =>
-          getGhsClassificationFingerprint(classification) ===
-          requestedFingerprint,
-      )
+    ? findClassificationIndex(classifications, requestedFingerprint)
     : -1;
   const requestedIndex = Number(setting?.selectedIndex);
   const hasRequestedIndex =
@@ -81,6 +124,13 @@ export function resolveSelectedGhsClassification(
     requestedIndex >= 0 &&
     requestedIndex < classifications.length;
   const hasFingerprintMatch = fingerprintIndex >= 0;
+  // A favorite is an older, partial copy of a lookup (`added_at`), so not
+  // matching it says nothing about what PubChem lists now.
+  const staleSelection =
+    !hasFingerprintMatch &&
+    !hasRequestedIndex &&
+    !chemical.added_at &&
+    Boolean(requestedFingerprint || setting?.selectedIndex != null);
   const selectedIndex = hasFingerprintMatch
     ? fingerprintIndex
     : hasRequestedIndex
@@ -101,6 +151,8 @@ export function resolveSelectedGhsClassification(
     classificationFingerprint: getGhsClassificationFingerprint(selected),
     note:
       hasFingerprintMatch || hasRequestedIndex ? setting.note : undefined,
+    staleSelection,
+    staleNote: staleSelection ? setting.note : undefined,
   };
 }
 

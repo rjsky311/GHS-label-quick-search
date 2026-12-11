@@ -137,6 +137,49 @@ describe('useCustomGHS', () => {
     expect(eff.customIndex).toBe(0);
   });
 
+  it('keeps a lost choice stale while its note is edited, until one is chosen', () => {
+    const cas = '64-17-5';
+    const alternate = mockResult.other_classifications[0];
+    const updatedResult = {
+      ...mockResult,
+      other_classifications: [
+        { ...alternate, hazard_statements: [{ code: 'H301' }] },
+      ],
+    };
+    const { result } = renderHook(() => useCustomGHS());
+    act(() =>
+      result.current.setCustomClassification(cas, 1, 'supplier SDS', alternate),
+    );
+
+    expect(result.current.getEffectiveClassification(updatedResult)).toMatchObject({
+      isCustom: false,
+      staleSelection: true,
+      staleNote: 'supplier SDS',
+    });
+
+    // The detail view edits the note without passing a classification.
+    act(() => result.current.setCustomClassification(cas, 1, 'supplier SDS, 2026'));
+    expect(result.current.getEffectiveClassification(updatedResult)).toMatchObject({
+      staleSelection: true,
+      staleNote: 'supplier SDS, 2026',
+    });
+
+    act(() =>
+      result.current.setCustomClassification(
+        cas,
+        1,
+        'supplier SDS, 2026',
+        updatedResult.other_classifications[0],
+      ),
+    );
+    expect(result.current.getEffectiveClassification(updatedResult)).toMatchObject({
+      isCustom: true,
+      customIndex: 1,
+      staleSelection: false,
+      note: 'supplier SDS, 2026',
+    });
+  });
+
   it('clearCustomClassification removes setting', () => {
     const { result } = renderHook(() => useCustomGHS());
     act(() => result.current.setCustomClassification('64-17-5', 1));

@@ -20,6 +20,7 @@ import {
   getRecordedSolventHazards,
   getSolventHazardDisplayName,
 } from "@/utils/preparedSolventHazards";
+import { resolveSelectedGhsClassification } from "@/utils/selectedGhsClassification";
 import { getSubstanceNoteText, getSubstanceNotes } from "@/utils/substanceNotes";
 
 export const READINESS_TONE_CLASSES = {
@@ -119,13 +120,20 @@ export function hasMultipleGhsClassificationOptions(chem = {}) {
   );
 }
 
+/** A choice was saved for this chemical, but no current classification matches it. */
+export function hasStaleGhsClassificationChoice(chem = {}, customGHSSettings = {}) {
+  return Boolean(
+    resolveSelectedGhsClassification(chem, customGHSSettings)?.staleSelection,
+  );
+}
+
 export function hasManualGhsClassificationChoice(chem = {}, customGHSSettings = {}) {
-  const customSetting = chem?.cas_number
-    ? customGHSSettings?.[chem.cas_number]
-    : null;
+  const selected = resolveSelectedGhsClassification(chem, customGHSSettings);
+  // The label falls back to the default here, so nobody has confirmed it.
+  if (selected?.staleSelection) return false;
 
   return Boolean(
-    customSetting?.selectedIndex != null ||
+    selected?.isCustom ||
       chem?.selected_classification_index != null ||
       chem?.customNote,
   );

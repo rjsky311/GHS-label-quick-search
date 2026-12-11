@@ -28,6 +28,7 @@ import {
   hasRenderableGhsPictograms,
 } from "@/utils/ghsAvailability";
 import AuthoritativeSourceNote from "@/components/AuthoritativeSourceNote";
+import StaleClassificationNotice from "@/components/StaleClassificationNotice";
 import SubstanceScopeNotes from "@/components/SubstanceScopeNotes";
 import { Button } from "@/components/ui/button";
 import {
@@ -433,6 +434,20 @@ export default function DetailModal({
             </div>
           ) : null}
 
+          <StaleClassificationNotice
+            effective={effective}
+            hasAlternatives={allClassifications.length > 1}
+            onConfirm={() =>
+              onSetCustomClassification(
+                result.cas_number,
+                effective.customIndex,
+                effective.staleNote || "",
+                allClassifications[effective.customIndex],
+              )
+            }
+            testId="detail-stale-classification"
+          />
+
           {/* Custom Classification Note Input */}
           {(result.has_multiple_classifications || result.other_classifications?.length > 0) && (
             <div className="notebook-panel rounded-md p-4" data-testid="detail-custom-settings">
@@ -471,6 +486,18 @@ export default function DetailModal({
                   placeholder={t("detail.customNotePlaceholder")}
                   value={customGHSSettings[result.cas_number]?.note || ""}
                   onChange={(e) => {
+                    const savedIndex =
+                      customGHSSettings[result.cas_number]?.selectedIndex;
+                    if (savedIndex != null && !effective.isCustom) {
+                      // The saved choice does not match what is shown. Keep it
+                      // as it was: typing a note must not confirm the default.
+                      onSetCustomClassification(
+                        result.cas_number,
+                        savedIndex,
+                        e.target.value,
+                      );
+                      return;
+                    }
                     const currentIndex = effective?.customIndex || 0;
                     onSetCustomClassification(
                       result.cas_number,
