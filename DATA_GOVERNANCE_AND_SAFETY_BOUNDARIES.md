@@ -516,6 +516,10 @@ Frontend:
 - Effective custom classification choices carry their own source/report-count
   evidence through result rows, Detail provenance, print preparation, and
   export preparation.
+- A saved classification choice matches the same codes and source, ignoring
+  ECHA notification counts. When nothing matches, or only a list position was
+  saved, the result row, Detail, and the print panel ask the user to confirm
+  again; what is shown instead is never treated as confirmed.
 - Print planner blocks unavailable/unverified source data from hazard-label
   output.
 - Loading a print-history job applies its classification and note to that
@@ -539,6 +543,9 @@ Frontend:
 - Export preview, backend export payloads, and frontend CSV fallback apply the
   same Chinese-name trust filter before a `Chinese Name` column is shown or
   written.
+- A stored favorite is a partial copy of an old lookup and never reaches a
+  detail view or a label. Opening its details or printing it looks the chemical
+  up again; a failed lookup shows a message instead of the stored copy.
 
 Production QA:
 

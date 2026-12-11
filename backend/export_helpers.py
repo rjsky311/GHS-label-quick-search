@@ -187,6 +187,20 @@ def _export_multiple_ghs_status(result: Dict[str, Any]) -> str:
     return "Multiple classifications; using system-suggested primary"
 
 
+def _export_primary_source(result: Dict[str, Any]) -> str:
+    """Where the exported classification came from, the way the site shows it.
+
+    The ECHA summary (primary_source) or the publisher, then the report's own
+    name, so two NITE revisions stay apart. Same rule as the frontend preview.
+    """
+    def text(key: str) -> str:
+        value = result.get(key)
+        return value.strip() if isinstance(value, str) else ""
+
+    parts = [text("primary_source") or text("primary_source_name"), text("primary_report_name")]
+    return " — ".join(part for part in parts if part) or "Not recorded"
+
+
 def _export_trust_cells(result: Dict[str, Any]) -> List[str]:
     reference_links = result.get("reference_links")
     reference_count = (
@@ -204,7 +218,7 @@ def _export_trust_cells(result: Dict[str, Any]) -> List[str]:
         "; ".join(review_reasons) if review_reasons else "No review reasons",
         str(len(review_issue_types)),
         _export_primary_review_action(review_issue_types),
-        result.get("primary_source") or "Not recorded",
+        _export_primary_source(result),
         result.get("primary_report_count") or "-",
         result.get("retrieved_at") or "Not recorded",
         "Cached" if result.get("cache_hit") else "Fresh or not recorded",

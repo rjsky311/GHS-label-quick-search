@@ -1379,6 +1379,36 @@ describe('ResultsTable', () => {
       ).toHaveTextContent('results.sourceEcha');
     });
 
+    it('names who published each alternate and what its report calls the substance', () => {
+      const cas = mockFoundResult.cas_number;
+      const nite = {
+        ...mockFoundResult,
+        other_classifications: [
+          {
+            ...mockFoundResult.other_classifications[0],
+            source: null,
+            report_count: null,
+            source_name: 'NITE-CMC',
+            report_name: 'Ethanol - FY2019 (Revised classification)',
+          },
+        ],
+      };
+      render(
+        <ResultsTable
+          {...defaultProps}
+          results={[nite]}
+          expandedOtherClassifications={{ [cas]: true }}
+        />
+      );
+
+      expect(
+        screen.getByTestId(`other-classification-source-${cas}-1`),
+      ).toHaveTextContent(/^results\.sourceNite$/);
+      expect(
+        screen.getByTestId(`other-classification-report-name-${cas}-1`),
+      ).toHaveTextContent('results.reportName');
+    });
+
     it('compares against the selected alternate once the user changed the primary', () => {
       render(
         <ResultsTable
@@ -1407,6 +1437,129 @@ describe('ResultsTable', () => {
       expect(
         screen.getByTestId(`other-classification-source-${cas}-0`),
       ).toHaveTextContent('results.sourceEcha · results.reportCountBadge');
+    });
+
+    it('saves the chosen classification itself, not only its position', () => {
+      render(
+        <ResultsTable
+          {...defaultProps}
+          results={[mockFoundResult]}
+          expandedOtherClassifications={{
+            [mockFoundResult.cas_number]: true,
+          }}
+        />
+      );
+
+      fireEvent.click(screen.getByText('results.setAsPrimary'));
+
+      expect(defaultProps.onSetCustomClassification).toHaveBeenCalledWith(
+        mockFoundResult.cas_number,
+        1,
+        '',
+        mockFoundResult.other_classifications[0],
+      );
+    });
+
+    it('says when a saved choice no longer matches and confirms the shown one in place', () => {
+      const cas = mockFoundResult.cas_number;
+      render(
+        <ResultsTable
+          {...defaultProps}
+          results={[mockFoundResult]}
+          getEffectiveClassification={createMockGetEffective({
+            staleSelection: true,
+            staleNote: 'supplier SDS',
+          })}
+        />
+      );
+
+      const notice = screen.getByTestId(`stale-classification-${cas}`);
+      expect(notice).toHaveTextContent('classificationChoice.staleTitle');
+      expect(notice).toHaveTextContent('classificationChoice.staleBody');
+      expect(notice).toHaveTextContent('classificationChoice.staleNote');
+      expect(
+        screen.getByTestId(`data-quality-chip-stale-classification-choice-${cas}`),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId(`classification-state-${cas}`)).toHaveTextContent(
+        'results.classificationStateSystemSuggested',
+      );
+      // One explanation per row, not the notice and the generic guidance.
+      expect(
+        screen.queryByTestId(`data-quality-next-action-${cas}`),
+      ).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId(`stale-classification-${cas}-confirm`));
+      expect(defaultProps.onSetCustomClassification).toHaveBeenCalledWith(
+        cas,
+        0,
+        'supplier SDS',
+        expect.objectContaining({
+          pictograms: mockFoundResult.ghs_pictograms,
+          source: mockFoundResult.primary_source,
+        }),
+      );
+    });
+
+    it('asks again for a choice that was saved by position only', () => {
+      const cas = mockFoundResult.cas_number;
+      render(
+        <ResultsTable
+          {...defaultProps}
+          results={[mockFoundResult]}
+          getEffectiveClassification={createMockGetEffective({
+            ...mockFoundResult.other_classifications[0],
+            isCustom: true,
+            customIndex: 1,
+            staleSelection: true,
+            note: 'supplier SDS',
+            staleNote: 'supplier SDS',
+          })}
+        />
+      );
+
+      const notice = screen.getByTestId(`stale-classification-${cas}`);
+      expect(notice).toHaveTextContent('classificationChoice.positionTitle');
+      expect(notice).toHaveTextContent('classificationChoice.staleNote');
+      // Not "user-confirmed", and not "system-suggested" either.
+      expect(
+        screen.queryByTestId(`classification-state-${cas}`),
+      ).not.toBeInTheDocument();
+      const row = screen.getByTestId(`result-ghs-visual-${cas}`).closest('tr');
+      expect(row.innerHTML).not.toContain('results.customMarker');
+      expect(row).not.toHaveTextContent('supplier SDS');
+
+      fireEvent.click(screen.getByTestId(`stale-classification-${cas}-confirm`));
+      expect(defaultProps.onSetCustomClassification).toHaveBeenCalledWith(
+        cas,
+        1,
+        'supplier SDS',
+        mockFoundResult.other_classifications[0],
+      );
+    });
+
+    it('keeps the earlier note when another classification replaces a lost choice', () => {
+      render(
+        <ResultsTable
+          {...defaultProps}
+          results={[mockFoundResult]}
+          expandedOtherClassifications={{
+            [mockFoundResult.cas_number]: true,
+          }}
+          getEffectiveClassification={createMockGetEffective({
+            staleSelection: true,
+            staleNote: 'supplier SDS',
+          })}
+        />
+      );
+
+      fireEvent.click(screen.getByText('results.setAsPrimary'));
+
+      expect(defaultProps.onSetCustomClassification).toHaveBeenCalledWith(
+        mockFoundResult.cas_number,
+        1,
+        'supplier SDS',
+        mockFoundResult.other_classifications[0],
+      );
     });
 
     it('does not show toggle when result has no other classifications', () => {
@@ -1540,7 +1693,37 @@ describe('ResultsTable', () => {
       ).not.toBeInTheDocument();
       expect(
         screen.getByTestId(`source-badge-other-${vendor.cas_number}`)
-      ).toHaveTextContent('results.sourceOther');
+      ).toHaveTextContent('Some SDS vendor notification');
+    });
+
+    it("shows the chosen alternate's own source once the user sets it as primary", () => {
+      const cas = mockFoundResult.cas_number;
+      render(
+        <ResultsTable
+          {...defaultProps}
+          results={[mockFoundResult]}
+          getEffectiveClassification={createMockGetEffective({
+            ...mockFoundResult.other_classifications[0],
+            source: null,
+            report_count: null,
+            source_name: 'NITE-CMC',
+            report_name: 'Ethanol - FY2019 (Revised classification)',
+            isCustom: true,
+            customIndex: 1,
+          })}
+        />
+      );
+
+      expect(screen.queryByTestId(`source-badge-echa-${cas}`)).not.toBeInTheDocument();
+      expect(screen.getByTestId(`source-badge-other-${cas}`)).toHaveTextContent(
+        'results.sourceNite',
+      );
+      expect(screen.getByTestId(`source-badge-other-${cas}`)).toHaveAttribute(
+        'title',
+        'NITE-CMC — Ethanol - FY2019 (Revised classification)',
+      );
+      // ECHA's 236 notifications belong to the default report, not this one.
+      expect(screen.queryByText('results.reportCountBadge')).not.toBeInTheDocument();
     });
 
     it('omits all provenance chips when backend did not supply them', () => {
