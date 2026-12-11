@@ -186,7 +186,7 @@ describe("usePrintWorkspace", () => {
     expect(result.current.labelConfig).toBe(originalConfig);
   });
 
-  it("loadRecentPrint applies workspace state and returns the recent job items", () => {
+  it("loadRecentPrint applies the job until endReprint and saves none of it", () => {
     const { result } = renderHook(() => usePrintWorkspace());
     const record = makeRecentJob();
 
@@ -199,10 +199,65 @@ describe("usePrintWorkspace", () => {
     expect(items[0].cas_number).toBe("64-17-5");
     expect(result.current.customLabelFields.batchNumber).toBe("B-1");
     expect(result.current.labelQuantities["64-17-5"]).toBe(3);
-    expect(mockSetLabProfile).toHaveBeenCalledWith({
+    expect(result.current.labProfile).toEqual({
       organization: "Materials Lab",
       phone: "02-1234",
       address: "Taipei",
     });
+    expect(result.current.isReprintLabProfile).toBe(true);
+
+    act(() => result.current.endReprint());
+
+    expect(result.current.customLabelFields.batchNumber).toBe("");
+    expect(result.current.labProfile.organization).toBe("");
+    expect(result.current.isReprintLabProfile).toBe(false);
+    expect(mockSetLabProfile).not.toHaveBeenCalled();
+    expect(localStorage.getItem(CUSTOM_FIELDS_KEY)).toBeNull();
+    expect(saveWorkspaceDocument).not.toHaveBeenCalled();
+  });
+
+  it("saves only the label field edited during a reprint", () => {
+    const saved = { labName: "", date: "2026-12-10", batchNumber: "NOW-1" };
+    localStorage.setItem(CUSTOM_FIELDS_KEY, JSON.stringify(saved));
+    const { result } = renderHook(() => usePrintWorkspace());
+    act(() => {
+      result.current.loadRecentPrint(makeRecentJob());
+    });
+
+    act(() =>
+      result.current.setCustomLabelFields({
+        ...result.current.customLabelFields,
+        batchNumber: "B-2",
+      })
+    );
+
+    expect(result.current.customLabelFields).toEqual({
+      labName: "",
+      date: "2026-04-18",
+      batchNumber: "B-2",
+    });
+    expect(JSON.parse(localStorage.getItem(CUSTOM_FIELDS_KEY))).toEqual({
+      ...saved,
+      batchNumber: "B-2",
+    });
+    act(() => result.current.endReprint());
+    expect(result.current.customLabelFields).toEqual({
+      ...saved,
+      batchNumber: "B-2",
+    });
+  });
+
+  it("saves all label fields of a template loaded during a reprint", () => {
+    const { result } = renderHook(() => usePrintWorkspace());
+    act(() => {
+      result.current.loadRecentPrint(makeRecentJob());
+    });
+
+    const fields = { labName: "", date: "2026-04-18", batchNumber: "T-1" };
+    act(() => result.current.loadTemplate({ customLabelFields: fields }));
+
+    expect(result.current.customLabelFields).toEqual(fields);
+    act(() => result.current.endReprint());
+    expect(result.current.customLabelFields).toEqual(fields);
   });
 });

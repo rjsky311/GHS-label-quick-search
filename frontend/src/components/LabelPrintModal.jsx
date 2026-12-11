@@ -141,6 +141,7 @@ export default function LabelPrintModal({
   customLabelFields,
   onCustomLabelFieldsChange,
   labProfile = {},
+  isReprintLabProfile = false,
   onLabProfileChange,
   onClearLabProfile,
   labelQuantities,
@@ -153,6 +154,7 @@ export default function LabelPrintModal({
   onLoadTemplate,
   onDeleteTemplate,
   recentPrints = [],
+  recentPrintLoadingId = null,
   onLoadRecentPrint,
   onClearRecentPrints,
   printBlockedInfo = null,
@@ -1899,6 +1901,7 @@ export default function LabelPrintModal({
       fieldTotal={RESPONSIBLE_PROFILE_FIELDS.length}
       required={responsibleProfileRequired}
       labProfile={labProfile}
+      isReprintLabProfile={isReprintLabProfile}
       onLabProfileChange={onLabProfileChange}
       onClearLabProfile={onClearLabProfile}
       t={t}
@@ -2239,6 +2242,7 @@ export default function LabelPrintModal({
                 customLabelFields={customLabelFields}
                 printTemplates={printTemplates}
                 visibleRecentPrints={visibleRecentPrints}
+                recentPrintLoadingId={recentPrintLoadingId}
                 currentLocale={currentLocale}
                 formatPrintTimestamp={formatPrintTimestamp}
                 updateVisualConfig={updateVisualConfig}

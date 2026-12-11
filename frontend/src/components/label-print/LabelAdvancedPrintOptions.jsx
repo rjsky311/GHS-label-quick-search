@@ -296,6 +296,7 @@ export default function LabelAdvancedPrintOptions({
   customLabelFields,
   printTemplates,
   visibleRecentPrints,
+  recentPrintLoadingId,
   currentLocale,
   formatPrintTimestamp,
   updateLayoutConfig,
@@ -354,6 +355,7 @@ export default function LabelAdvancedPrintOptions({
           printTemplates={printTemplates}
           templateOptions={TEMPLATE_OPTIONS}
           visibleRecentPrints={visibleRecentPrints}
+          recentPrintLoadingId={recentPrintLoadingId}
           currentLocale={currentLocale}
           formatPrintTimestamp={formatPrintTimestamp}
           onLoadTemplate={onLoadTemplate}

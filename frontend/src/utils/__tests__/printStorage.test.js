@@ -38,6 +38,51 @@ const buildRecord = () =>
     },
   });
 
+describe("printStorage record size", () => {
+  it("keeps every chemical of the job and the codes, not the wording, of its statements", () => {
+    const record = buildPrintJobRecord({
+      items: Array.from({ length: 100 }, (_, index) => ({
+        ...historicalChemical,
+        cas_number: `10000-${index}-0`,
+      })),
+      labelConfig: {},
+      customLabelFields: {},
+      labelQuantities: { "10000-99-0": 3 },
+      labProfile: {},
+    });
+
+    expect(record.items).toHaveLength(100);
+    expect(record.totalChemicals).toBe(100);
+    expect(record.totalLabels).toBe(102);
+    expect(record.items[99].hazard_statements).toEqual([{ code: "H225" }]);
+    expect(record.items[99].precautionary_statements).toEqual([
+      { code: "P210" },
+    ]);
+    const reloaded = normalizePrintJob(JSON.parse(JSON.stringify(record)));
+    expect(reloaded).toEqual(record);
+    expect(reloaded).not.toHaveProperty("mayBeIncomplete");
+  });
+
+  it("marks an older record that may have lost chemicals to the 12-item limit", () => {
+    const olderRecord = (count) => ({
+      ...buildRecord(),
+      schemaVersion: 2,
+      items: Array.from({ length: count }, (_, index) => ({
+        ...historicalChemical,
+        cas_number: `10000-${index}-0`,
+      })),
+    });
+
+    expect(normalizePrintJob(olderRecord(11))).not.toHaveProperty(
+      "mayBeIncomplete",
+    );
+    const marked = normalizePrintJob(olderRecord(12));
+    expect(marked.mayBeIncomplete).toBe(true);
+    // The mark outlives the rewrite of the stored list in the new format.
+    expect(normalizePrintJob(marked).mayBeIncomplete).toBe(true);
+  });
+});
+
 describe("printStorage historical print jobs", () => {
   it("marks snapshots as historical and preserves retrieval/source/fingerprint provenance", () => {
     const record = buildRecord();

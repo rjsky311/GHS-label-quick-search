@@ -527,6 +527,16 @@ Frontend:
   classification had been confirmed, an unconfirmed one brings the multiple-GHS
   warning back, and the print panel says when the reprint differs from the
   saved choice or the current suggestion.
+- The lab details, date, and batch number of a print-history job also apply to
+  that reprint only. The print panel says when the lab details are not the saved
+  ones; only what the user changes there is saved (the lab details as one set).
+  A prepared solution loaded from history leaves the selection with the panel.
+- A print-history record keeps every chemical of the job, and its hazard and
+  precautionary statements by code only: a reprint takes the wording from a
+  fresh lookup. Records from before this kept 12 chemicals at most and are
+  marked as possibly incomplete when they hold exactly 12. A lookup that does
+  not finish asks the user to try again; it is not reported as a changed
+  classification.
 - Display-name helpers reject fake Chinese names that are English-only
   placeholders, and small-label output omits the Chinese line instead of
   duplicating English.
