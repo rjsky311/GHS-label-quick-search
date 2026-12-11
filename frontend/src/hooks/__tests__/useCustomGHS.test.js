@@ -128,6 +128,30 @@ describe('useCustomGHS', () => {
     expect(eff.report_count).toBe('8');
   });
 
+  it('keeps asking about a position-only choice until it is confirmed', () => {
+    localStorage.setItem(
+      CUSTOM_GHS_KEY,
+      JSON.stringify({ '64-17-5': { selectedIndex: 1, note: '' } }),
+    );
+    const { result } = renderHook(() => useCustomGHS());
+    const effective = () =>
+      result.current.getEffectiveClassification(mockResult);
+    expect(effective()).toMatchObject({ isCustom: true, staleSelection: true });
+
+    act(() => result.current.setCustomClassification('64-17-5', 1, 'a note'));
+    expect(effective()).toMatchObject({ note: 'a note', staleSelection: true });
+
+    act(() =>
+      result.current.setCustomClassification(
+        '64-17-5',
+        1,
+        'a note',
+        mockResult.other_classifications[0],
+      ),
+    );
+    expect(effective()).toMatchObject({ isCustom: true, staleSelection: false });
+  });
+
   it('getEffectiveClassification falls back to default for out-of-range index', () => {
     const { result } = renderHook(() => useCustomGHS());
     act(() => result.current.setCustomClassification('64-17-5', 99));
@@ -135,6 +159,49 @@ describe('useCustomGHS', () => {
     const eff = result.current.getEffectiveClassification(mockResult);
     expect(eff.isCustom).toBe(false);
     expect(eff.customIndex).toBe(0);
+  });
+
+  it('keeps a lost choice stale while its note is edited, until one is chosen', () => {
+    const cas = '64-17-5';
+    const alternate = mockResult.other_classifications[0];
+    const updatedResult = {
+      ...mockResult,
+      other_classifications: [
+        { ...alternate, hazard_statements: [{ code: 'H301' }] },
+      ],
+    };
+    const { result } = renderHook(() => useCustomGHS());
+    act(() =>
+      result.current.setCustomClassification(cas, 1, 'supplier SDS', alternate),
+    );
+
+    expect(result.current.getEffectiveClassification(updatedResult)).toMatchObject({
+      isCustom: false,
+      staleSelection: true,
+      staleNote: 'supplier SDS',
+    });
+
+    // The detail view edits the note without passing a classification.
+    act(() => result.current.setCustomClassification(cas, 1, 'supplier SDS, 2026'));
+    expect(result.current.getEffectiveClassification(updatedResult)).toMatchObject({
+      staleSelection: true,
+      staleNote: 'supplier SDS, 2026',
+    });
+
+    act(() =>
+      result.current.setCustomClassification(
+        cas,
+        1,
+        'supplier SDS, 2026',
+        updatedResult.other_classifications[0],
+      ),
+    );
+    expect(result.current.getEffectiveClassification(updatedResult)).toMatchObject({
+      isCustom: true,
+      customIndex: 1,
+      staleSelection: false,
+      note: 'supplier SDS, 2026',
+    });
   });
 
   it('clearCustomClassification removes setting', () => {

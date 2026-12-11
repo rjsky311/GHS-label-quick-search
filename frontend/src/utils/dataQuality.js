@@ -145,6 +145,13 @@ export function getDataQualityIssues(result = {}, effectiveClassification = null
     });
   }
 
+  if (effectiveClassification?.staleSelection) {
+    issues.push({
+      type: DATA_QUALITY_ISSUE_TYPES.STALE_CLASSIFICATION_CHOICE,
+      severity: "review",
+    });
+  }
+
   const hasMultipleClassifications =
     result.has_multiple_classifications || result.other_classifications?.length > 0;
   const hasManualClassificationSelection =
