@@ -1379,6 +1379,36 @@ describe('ResultsTable', () => {
       ).toHaveTextContent('results.sourceEcha');
     });
 
+    it('names who published each alternate and what its report calls the substance', () => {
+      const cas = mockFoundResult.cas_number;
+      const nite = {
+        ...mockFoundResult,
+        other_classifications: [
+          {
+            ...mockFoundResult.other_classifications[0],
+            source: null,
+            report_count: null,
+            source_name: 'NITE-CMC',
+            report_name: 'Ethanol - FY2019 (Revised classification)',
+          },
+        ],
+      };
+      render(
+        <ResultsTable
+          {...defaultProps}
+          results={[nite]}
+          expandedOtherClassifications={{ [cas]: true }}
+        />
+      );
+
+      expect(
+        screen.getByTestId(`other-classification-source-${cas}-1`),
+      ).toHaveTextContent(/^results\.sourceNite$/);
+      expect(
+        screen.getByTestId(`other-classification-report-name-${cas}-1`),
+      ).toHaveTextContent('results.reportName');
+    });
+
     it('compares against the selected alternate once the user changed the primary', () => {
       render(
         <ResultsTable
@@ -1663,7 +1693,37 @@ describe('ResultsTable', () => {
       ).not.toBeInTheDocument();
       expect(
         screen.getByTestId(`source-badge-other-${vendor.cas_number}`)
-      ).toHaveTextContent('results.sourceOther');
+      ).toHaveTextContent('Some SDS vendor notification');
+    });
+
+    it("shows the chosen alternate's own source once the user sets it as primary", () => {
+      const cas = mockFoundResult.cas_number;
+      render(
+        <ResultsTable
+          {...defaultProps}
+          results={[mockFoundResult]}
+          getEffectiveClassification={createMockGetEffective({
+            ...mockFoundResult.other_classifications[0],
+            source: null,
+            report_count: null,
+            source_name: 'NITE-CMC',
+            report_name: 'Ethanol - FY2019 (Revised classification)',
+            isCustom: true,
+            customIndex: 1,
+          })}
+        />
+      );
+
+      expect(screen.queryByTestId(`source-badge-echa-${cas}`)).not.toBeInTheDocument();
+      expect(screen.getByTestId(`source-badge-other-${cas}`)).toHaveTextContent(
+        'results.sourceNite',
+      );
+      expect(screen.getByTestId(`source-badge-other-${cas}`)).toHaveAttribute(
+        'title',
+        'NITE-CMC — Ethanol - FY2019 (Revised classification)',
+      );
+      // ECHA's 236 notifications belong to the default report, not this one.
+      expect(screen.queryByText('results.reportCountBadge')).not.toBeInTheDocument();
     });
 
     it('omits all provenance chips when backend did not supply them', () => {

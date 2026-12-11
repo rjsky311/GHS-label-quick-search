@@ -14,8 +14,8 @@ A row needs a person when hazard data is shown and either:
 - the report behind the main classification names something the record does not
   list: it may be about another substance (glucose oxidase's H334 on D-glucose).
 
-Wrong reports among the other classifications are counted, not flagged: a label
-carries the main one unless the user picks another.
+A row also needs a person when a report among the other classifications has a name
+the record does not list and nobody has read: a user can pick it and print it.
 
 Reviewed rows live in reviewed_cas_resolutions.py when the record was wrong, and
 in dictionary_audit_reviewed.py when the record is right despite what this flags.
@@ -99,12 +99,25 @@ def hazard_reports(ghs_data: Dict[str, Any]) -> List[Dict[str, Any]]:
     return reports
 
 
-def main_report_names(reports: List[Dict[str, Any]], hazards: Iterable[str]) -> List[Optional[str]]:
+def main_report_names(
+    reports: List[Dict[str, Any]],
+    hazards: Iterable[str],
+    primary_report_name: Optional[str] = None,
+) -> List[Optional[str]]:
     """Names of the reports the main classification can have come from.
 
-    The parser does not keep a report's name, so this matches on H codes. When
-    none matches, every report counts, which can only flag more.
+    The site names its main report (primary_report_name). Rows written before
+    it did, or a report whose name PubChem left out, match on H codes instead.
+    When none matches, every report counts, which can only flag more.
     """
+    if primary_report_name:
+        named = [
+            report["name"]
+            for report in reports
+            if (report["name"] or "").strip() == primary_report_name
+        ]
+        if named:
+            return named[:1]
     shown = set(hazards)
     matching = [report["name"] for report in reports if set(report["codes"]) == shown]
     return matching or [report["name"] for report in reports]
@@ -140,11 +153,11 @@ def review_reasons(row: Dict[str, Any]) -> List[str]:
     reports = row.get("reports") or []
     off_record = [
         name
-        for name in main_report_names(reports, row.get("hazards") or [])
+        for name in main_report_names(reports, row.get("hazards") or [], row.get("primary_report_name"))
         if not report_is_on_record(name, *synonyms_and_title)
     ]
     # Several reports can match, and one on the record is enough.
-    if off_record and len(off_record) == len(main_report_names(reports, row.get("hazards") or [])):
+    if off_record and len(off_record) == len(main_report_names(reports, row.get("hazards") or [], row.get("primary_report_name"))):
         reasons.append("the main classification's report names something else: " + "; ".join(off_record[:3]))
     return reasons
 
@@ -154,7 +167,13 @@ def other_reports_off_record(row: Dict[str, Any]) -> List[str]:
 
     A report without H codes gives the site nothing to offer, so it does not count.
     """
-    main = set(main_report_names(row.get("reports") or [], row.get("hazards") or []))
+    main = set(
+        main_report_names(
+            row.get("reports") or [],
+            row.get("hazards") or [],
+            row.get("primary_report_name"),
+        )
+    )
     return [
         report["name"]
         for report in row.get("reports") or []
@@ -172,7 +191,19 @@ def report_key(name: str) -> str:
 def unread_other_reports(row: Dict[str, Any]) -> List[str]:
     """Of those, the ones nobody has read. It may be another substance's data."""
     read = REVIEWED_OTHER_REPORTS.get(row["cas"], ())
-    return [name for name in other_reports_off_record(row) if report_key(name) not in read]
+    return [
+        name for name in other_reports_off_record(row) if name not in read and report_key(name) not in read
+    ]
+
+
+def is_reviewed(row: Dict[str, Any]) -> bool:
+    """True if a person accepted this record, with this main report if the review names one."""
+    accepted = REVIEWED_AUDIT_ROWS.get(row["cas"])
+    return bool(
+        accepted
+        and accepted["cid"] == row.get("cid")
+        and accepted.get("main_report") in (None, row.get("primary_report_name"))
+    )
 
 
 def build_report(rows: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
@@ -193,10 +224,9 @@ def build_report(rows: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
             "pictograms": row.get("pictograms"),
             "reasons": reasons,
         }
-        accepted = REVIEWED_AUDIT_ROWS.get(cas)
         # A reviewed row settles who the record is, and nothing newer than that.
-        if accepted and accepted["cid"] == row.get("cid") and not (unread or row.get("upstream_error")):
-            reviewed.append({**item, "note": accepted["note"]})
+        if is_reviewed(row) and not (unread or row.get("upstream_error")):
+            reviewed.append({**item, "note": REVIEWED_AUDIT_ROWS[cas]["note"]})
         else:
             needs_person.append(item)
 
@@ -255,6 +285,7 @@ async def audit_row(srv: Any, cas: str, client: httpx.AsyncClient) -> Dict[str, 
         "signal": result.signal_word,
         "primary_source": result.primary_source,
         "primary_report_count": result.primary_report_count,
+        "primary_report_name": result.primary_report_name,
         "other_reports": [
             {"pictograms": sorted(_code(p) for p in o.pictograms or []), "hazards": sorted(_code(h) for h in o.hazard_statements or [])}
             for o in result.other_classifications or []

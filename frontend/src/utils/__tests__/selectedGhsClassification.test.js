@@ -61,6 +61,38 @@ describe("selectedGhsClassification", () => {
     });
   });
 
+  it("keeps the chosen report's own provenance instead of the default's", () => {
+    const withNite = {
+      ...chemical,
+      primary_source_name: "European Chemicals Agency (ECHA)",
+      primary_report_name: "Ethanol (EC: 200-578-6)",
+      other_classifications: [
+        {
+          ...chemical.other_classifications[0],
+          source: null,
+          report_count: null,
+          source_name: "NITE-CMC",
+          report_name: "Ethanol - FY2019 (Revised classification)",
+        },
+      ],
+    };
+
+    expect(listGhsClassifications(withNite)[0]).toMatchObject({
+      source_name: "European Chemicals Agency (ECHA)",
+      report_name: "Ethanol (EC: 200-578-6)",
+    });
+    expect(
+      applySelectedGhsClassification(withNite, {
+        "64-17-5": { selectedIndex: 1 },
+      }),
+    ).toMatchObject({
+      primary_source: null,
+      primary_report_count: null,
+      primary_source_name: "NITE-CMC",
+      primary_report_name: "Ethanol - FY2019 (Revised classification)",
+    });
+  });
+
   it("uses a stable classification fingerprint when reports reorder", () => {
     const classifications = listGhsClassifications(chemical);
     const alternateFingerprint = getGhsClassificationFingerprint(

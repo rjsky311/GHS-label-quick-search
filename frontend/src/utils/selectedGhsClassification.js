@@ -10,6 +10,8 @@ export function listGhsClassifications(chemical = {}) {
       signal_word_zh: chemical.signal_word_zh,
       source: chemical.primary_source,
       report_count: chemical.primary_report_count,
+      source_name: chemical.primary_source_name,
+      report_name: chemical.primary_report_name,
       ...(chemical.primary_solvent_base_fingerprint
         ? { solvent_base_fingerprint: chemical.primary_solvent_base_fingerprint }
         : {}),
@@ -150,6 +152,8 @@ export function resolveSelectedGhsClassification(
     signal_word_zh: selected.signal_word_zh,
     source: selected.source,
     report_count: selected.report_count,
+    source_name: selected.source_name,
+    report_name: selected.report_name,
     isCustom: Boolean(hasFingerprintMatch || hasRequestedIndex),
     customIndex: selectedIndex,
     classificationFingerprint: getGhsClassificationFingerprint(selected),
@@ -174,8 +178,12 @@ export function applySelectedGhsClassification(
     precautionary_statements: selected.precautionary_statements,
     signal_word: selected.signal_word,
     signal_word_zh: selected.signal_word_zh,
-    primary_source: selected.source || chemical.primary_source,
-    primary_report_count: selected.report_count || chemical.primary_report_count,
+    // The chosen report's own provenance. Falling back to the default
+    // report's would credit ECHA's count to, say, a NITE classification.
+    primary_source: selected.source ?? null,
+    primary_report_count: selected.report_count ?? null,
+    primary_source_name: selected.source_name ?? null,
+    primary_report_name: selected.report_name ?? null,
     selected_classification_index: selected.customIndex,
     selected_classification_fingerprint: selected.classificationFingerprint,
     ...(chemical.primary_solvent_base_fingerprint
