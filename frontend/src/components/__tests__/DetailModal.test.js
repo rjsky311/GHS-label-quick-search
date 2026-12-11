@@ -526,6 +526,157 @@ describe('DetailModal', () => {
       );
     });
 
+    describe('when the saved choice no longer matches PubChem', () => {
+      const staleProps = {
+        customGHSSettings: {
+          [mockFoundResult.cas_number]: {
+            selectedIndex: 1,
+            note: 'supplier SDS',
+            classificationFingerprint: 'ghs-classification.v1:{}',
+          },
+        },
+      };
+      const staleEffective = () =>
+        createMockGetEffective({
+          staleSelection: true,
+          staleNote: 'supplier SDS',
+        });
+
+      it('says so and confirms the shown classification in place', () => {
+        render(
+          <DetailModal
+            {...defaultProps}
+            {...staleProps}
+            getEffectiveClassification={staleEffective()}
+          />,
+        );
+
+        // Nothing in the comparison is marked as the current choice.
+        expect(
+          screen.queryByTestId('comparison-selected'),
+        ).not.toBeInTheDocument();
+        expect(
+          screen.queryByText('detail.customSettingsHint'),
+        ).not.toBeInTheDocument();
+        const notice = screen.getByTestId('detail-stale-classification');
+        expect(notice).toHaveTextContent('classificationChoice.staleTitle');
+        expect(notice).toHaveTextContent('classificationChoice.staleNote');
+        fireEvent.click(screen.getByTestId('detail-stale-classification-confirm'));
+        expect(defaultProps.onSetCustomClassification).toHaveBeenCalledWith(
+          mockFoundResult.cas_number,
+          0,
+          'supplier SDS',
+          expect.objectContaining({ source: mockFoundResult.primary_source }),
+        );
+      });
+
+      it('does not confirm the default when only the note is edited', () => {
+        render(
+          <DetailModal
+            {...defaultProps}
+            {...staleProps}
+            getEffectiveClassification={staleEffective()}
+          />,
+        );
+
+        fireEvent.change(
+          screen.getByPlaceholderText('detail.customNotePlaceholder'),
+          { target: { value: 'supplier SDS, 2026' } },
+        );
+
+        expect(defaultProps.onSetCustomClassification).toHaveBeenCalledWith(
+          mockFoundResult.cas_number,
+          1,
+          'supplier SDS, 2026',
+        );
+      });
+
+      it.each([
+        [
+          'saved by position only',
+          { selectedIndex: 1, note: '' },
+          { isCustom: true, customIndex: 1 },
+          1,
+        ],
+        [
+          'saved without a position',
+          { classificationFingerprint: 'ghs-classification.v1:{}', note: '' },
+          {},
+          undefined,
+        ],
+      ])(
+        'does not confirm a choice %s when only the note is edited',
+        (_label, saved, effective, savedIndex) => {
+          render(
+            <DetailModal
+              {...defaultProps}
+              customGHSSettings={{ [mockFoundResult.cas_number]: saved }}
+              getEffectiveClassification={createMockGetEffective({
+                staleSelection: true,
+                ...effective,
+              })}
+            />,
+          );
+
+          fireEvent.change(
+            screen.getByPlaceholderText('detail.customNotePlaceholder'),
+            { target: { value: 'checked' } },
+          );
+
+          expect(defaultProps.onSetCustomClassification).toHaveBeenCalledWith(
+            mockFoundResult.cas_number,
+            savedIndex,
+            'checked',
+          );
+        },
+      );
+
+      it('does not call a position-only choice the user\'s selection', () => {
+        render(
+          <DetailModal
+            {...defaultProps}
+            customGHSSettings={{
+              [mockFoundResult.cas_number]: { selectedIndex: 1 },
+            }}
+            getEffectiveClassification={createMockGetEffective({
+              isCustom: true,
+              customIndex: 1,
+              staleSelection: true,
+            })}
+          />,
+        );
+
+        expect(screen.getByTestId('detail-trust-classification')).toHaveTextContent(
+          'dataQuality.issue.staleClassificationChoice',
+        );
+        expect(
+          screen.queryByText('detail.customHazardNote'),
+        ).not.toBeInTheDocument();
+      });
+
+      it('can be settled when only one classification is left', () => {
+        render(
+          <DetailModal
+            {...defaultProps}
+            {...staleProps}
+            result={{
+              ...mockFoundResult,
+              has_multiple_classifications: false,
+              other_classifications: [],
+            }}
+            getEffectiveClassification={staleEffective()}
+          />,
+        );
+
+        expect(
+          screen.getByTestId('detail-stale-classification'),
+        ).toHaveTextContent('classificationChoice.staleBodySingle');
+        expect(
+          screen.getByTestId('detail-stale-classification-confirm'),
+        ).toBeInTheDocument();
+      });
+    });
+
     it('does not show custom settings section when has_multiple_classifications is false', () => {
       const singleClassResult = {
         ...mockFoundResult,
