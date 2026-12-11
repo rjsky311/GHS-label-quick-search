@@ -20,6 +20,7 @@ import {
   getRecordedSolventHazards,
   getSolventHazardDisplayName,
 } from "@/utils/preparedSolventHazards";
+import { resolveSelectedGhsClassification } from "@/utils/selectedGhsClassification";
 import { getSubstanceNoteText, getSubstanceNotes } from "@/utils/substanceNotes";
 
 export const READINESS_TONE_CLASSES = {
@@ -119,13 +120,29 @@ export function hasMultipleGhsClassificationOptions(chem = {}) {
   );
 }
 
+/**
+ * Chemicals whose saved classification choice has to be confirmed again,
+ * split by what this print would use for them: the default (`unmatched`) or
+ * whatever now sits at the saved position (`positionOnly`).
+ */
+export function getStaleGhsClassificationItems(chems = [], customGHSSettings = {}) {
+  const unmatched = [];
+  const positionOnly = [];
+  chems.forEach((chem) => {
+    const selected = resolveSelectedGhsClassification(chem, customGHSSettings);
+    if (!selected?.staleSelection) return;
+    (selected.isCustom ? positionOnly : unmatched).push(chem);
+  });
+  return { unmatched, positionOnly };
+}
+
 export function hasManualGhsClassificationChoice(chem = {}, customGHSSettings = {}) {
-  const customSetting = chem?.cas_number
-    ? customGHSSettings?.[chem.cas_number]
-    : null;
+  const selected = resolveSelectedGhsClassification(chem, customGHSSettings);
+  // The label falls back to the default here, so nobody has confirmed it.
+  if (selected?.staleSelection && !selected.isCustom) return false;
 
   return Boolean(
-    customSetting?.selectedIndex != null ||
+    selected?.isCustom ||
       chem?.selected_classification_index != null ||
       chem?.customNote,
   );

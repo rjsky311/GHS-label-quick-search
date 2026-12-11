@@ -59,6 +59,35 @@ describe("printStorage historical print jobs", () => {
     });
   });
 
+  it("keeps which report was printed without changing the fingerprint", () => {
+    const chosen = {
+      ...historicalChemical,
+      primary_source: "",
+      primary_source_name: "NITE-CMC",
+      primary_report_name: "Ethanol - FY2019 (Revised classification)",
+      primary_report_count: "",
+    };
+    const record = buildPrintJobRecord({
+      items: [chosen],
+      labelConfig: { stockPreset: "a4-primary" },
+      customLabelFields: {},
+      labelQuantities: { "64-17-5": 1 },
+      labProfile: {},
+    });
+
+    expect(record.items[0]).toMatchObject({
+      primary_source_name: "NITE-CMC",
+      primary_report_name: "Ethanol - FY2019 (Revised classification)",
+      classification_fingerprint: getGhsClassificationFingerprint({
+        pictograms: chosen.ghs_pictograms,
+        hazard_statements: chosen.hazard_statements,
+        precautionary_statements: chosen.precautionary_statements,
+        signal_word: chosen.signal_word,
+        source: "",
+      }),
+    });
+  });
+
   it("rehydrates from current lookup data instead of returning stored hazard snapshots", () => {
     const record = buildRecord();
     const current = {

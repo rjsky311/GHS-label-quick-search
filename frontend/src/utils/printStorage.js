@@ -140,6 +140,10 @@ export function sanitizeChemicalForPrintRecord(
     hazard_statements: hazardStatements,
     precautionary_statements: precautionaryStatements,
     primary_source: primarySource,
+    // Which report was printed: kept for the record, not part of the fingerprint.
+    primary_source_name: sanitizeString(chemical?.primary_source_name),
+    primary_report_name: sanitizeString(chemical?.primary_report_name),
+    primary_report_count: sanitizeString(chemical?.primary_report_count),
     retrieved_at: sanitizeString(chemical?.retrieved_at),
     classification_fingerprint: classificationFingerprint,
     // Whether the user had confirmed this classification or it was only the

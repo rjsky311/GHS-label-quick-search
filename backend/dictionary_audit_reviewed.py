@@ -1,13 +1,15 @@
 """What a person already looked at in dictionary_resolution_audit.py.
 
 REVIEWED_AUDIT_ROWS: the audit flags these, and the record is right anyway. A row
-applies only while the site still uses that CID for the CAS.
+applies only while the site still uses that CID for the CAS and, if it names a
+main_report, only while that report is the main one.
 
 REVIEWED_OTHER_REPORTS: reports among a record's other classifications whose name
 is not on the record, read one by one. Each names this substance in other words, or
-a grade, form, solution, mixture or labelled version of it. A name not listed here
-needs a person: it may be another substance's data, which a user could pick and
-print. If it is, it goes in reviewed_cas_resolutions.FOREIGN_GHS_REPORTS instead.
+a grade, form, solution, mixture or labelled version of it. A name written with its
+EC number covers that number only. A name not listed here needs a person: it may be
+another substance's data, which a user could pick and print. If it is, it goes in
+reviewed_cas_resolutions.FOREIGN_GHS_REPORTS instead.
 
 COMMON_REAGENTS: what the site showed for common reagents when last reviewed. A
 difference is not an error, since PubChem's data changes. It means look again.
@@ -18,9 +20,13 @@ from __future__ import annotations
 from typing import Dict, List, Optional, Tuple, TypedDict
 
 
-class ReviewedAuditRow(TypedDict):
+class _ReviewedAuditRow(TypedDict):
     cid: Optional[int]
     note: str
+
+
+class ReviewedAuditRow(_ReviewedAuditRow, total=False):
+    main_report: str
 
 
 class CommonReagent(TypedDict):
@@ -67,6 +73,11 @@ REVIEWED_AUDIT_ROWS: Dict[str, ReviewedAuditRow] = {
     "10213-79-3": {"cid": 61495, "note": _OTHER_WORDS},
     "104-81-4": {"cid": 7721, "note": _OTHER_WORDS},
     "110046-60-1": {"cid": 11065610, "note": _EC_ONLY},
+    "1266615-59-1": {
+        "cid": 16218417,
+        "main_report": "2-Morpholinoethanesulphonic acid (EC: 630-505-7)",
+        "note": "ECHA gives EC 630-505-7 and 919-085-9 the CAS of the monohydrate, 145224-94-8.",
+    },
     "13209-15-9": {"cid": 83234, "note": _OTHER_WORDS},
     "135999-16-5": {"cid": 15073622, "note": _EC_ONLY},
     "14901-07-6": {"cid": 26955, "note": _OTHER_WORDS},
@@ -90,13 +101,16 @@ REVIEWED_AUDIT_ROWS: Dict[str, ReviewedAuditRow] = {
     "459-46-1": {"cid": 68021, "note": _OTHER_WORDS},
     "564483-18-7": {"cid": 11155794, "note": _OTHER_WORDS},
     "623-24-5": {"cid": 69335, "note": _OTHER_WORDS},
+    "62778-11-4": {
+        "cid": 64774,
+        "main_report": "Hydrofluoric acid, homopolymer, compd. with pyridine (EC: 613-082-3)",
+        "note": "ECHA gives EC 613-082-3 this CAS. The record's title is the 1:1 salt, 32001-55-1.",
+    },
     "77-54-3": {"cid": 13918856, "note": _OTHER_WORDS},
     "865-48-5": {"cid": 45051916, "note": _OTHER_WORDS},
     "90076-65-6": {"cid": 87103854, "note": _OTHER_WORDS},
     "95464-05-4": {"cid": 51341998, "note": _OTHER_WORDS},
     "98327-87-8": {"cid": 634876, "note": _OTHER_WORDS},
-    # No report's H codes match the main classification exactly.
-    "1336-21-6": {"cid": 14923, "note": "Ammonia solution; the reports name it as ammonia ...%."},
 }
 
 REVIEWED_OTHER_REPORTS: Dict[str, Tuple[str, ...]] = {
@@ -105,6 +119,7 @@ REVIEWED_OTHER_REPORTS: Dict[str, Tuple[str, ...]] = {
     "10025-77-1": ("Iron chloride (FeCl3), hexahydrate",),
     "10031-43-3": ("Copper(II) dinitrate trihydrate",),
     "10043-35-3": ("Boric acid (crude natural)",),
+    "10101-41-4": ("Calcium sulfate dihydrate [gypsum (mineral)]",),
     "10196-18-6": ("Zinc(II) nitrate hexahydrate",),
     "102-82-9": ("Tributan-1-ylamine",),
     "103-11-7": ("2-Propenoic acid, octyl ester, branched",),
@@ -127,9 +142,12 @@ REVIEWED_OTHER_REPORTS: Dict[str, Tuple[str, ...]] = {
     "120-80-9": ("Catechol (synonym: Pyrocatechol)",),
     "12069-69-1": ("12069-69-1",),
     "121-43-7": ("Methyl borate-11B",),
+    "1266615-59-1": ("2-Morpholinoethanesulphonic acid (EC: 919-085-9)",),
     "1305-78-8": ("Quicklime [Calcium oxide]",),
     "1314-62-1": ("Vanadium oxide",),
     "1317-39-1": ("Copper (I) oxide (Cu2O)",),
+    # The EU and Australian entries for ammonia solution, "ammonia ....%".
+    "1336-21-6": ("ammonia .",),
     "1344-81-6": ("calcium polysulphides",),
     "13478-10-9": ("Iron chloride (FeCl2), tetrahydrate",),
     "138526-69-9": ("1-Brom-3,4,5-trifluorbenzol",),
@@ -149,6 +167,9 @@ REVIEWED_OTHER_REPORTS: Dict[str, Tuple[str, ...]] = {
     "335-67-1": ("Perfluorooctanic acid",),
     "3483-12-3": ("[R-(R*,R*)]-1,4-dimercaptobutane-2,3-diol",),
     "431-03-8": ("EC:694-187-1",),
+    "461-96-1": ("1-Brom-3,5-difluorbenzol (EC: 610-286-4)",),
+    # ECHA gives this EC number CAS 1332-57-6, another number for sodium carbonate.
+    "497-19-8": ("EC:809-924-6 (EC: 809-924-6)",),
     "557-34-6": ("Acetic acid, zinc(2+) salt",),
     "577-11-7": ("Sodium salt of bis(2-ethylhexyl) sulfosuccinate",),
     "630-08-0": ("EC:685-227-9",),
@@ -167,6 +188,7 @@ REVIEWED_OTHER_REPORTS: Dict[str, Tuple[str, ...]] = {
     ),
     "7440-50-8": ("copper [specific surface area > 0,67 mm2/mg]",),
     "7440-66-6": (
+        "zinc powder - zinc dust (pyrophoric)",
         "zinc powder - zinc dust (stabilised)",
         "zinc powder - zinc dust (stabilized)",
     ),
@@ -186,7 +208,10 @@ REVIEWED_OTHER_REPORTS: Dict[str, Tuple[str, ...]] = {
         "sodium hypochlorite, solution ... % Cl active",
         "sodium hypochlorite, solution ... % Cl active",
     ),
-    "7681-57-4": ("Sodium disulfite (solid)",),
+    "7681-57-4": (
+        "Disulfurous acid, disodium salt",
+        "Sodium disulfite (solid)",
+    ),
     "7697-37-2": (
         "nitric acid ...% [C > 70 %]",
         "nitric acid …% [C ≤ 70 %]",
@@ -197,6 +222,7 @@ REVIEWED_OTHER_REPORTS: Dict[str, Tuple[str, ...]] = {
     "7761-88-8": ("Nitric acid silver(I)",),
     "7783-96-2": ("Silver (I) iodide",),
     "872-50-4": ("N-Methyl-2-pyrrolidone [N-methylpyrrolidone]",),
+    "88-67-5": ("2-Iodobenzoic (EC: 695-036-2)",),
     "89-32-7": ("1, 2, 4, 5-Benzenetetracarboxylic acid anhydride",),
     "90-05-1": ("EC:804-496-7",),
     "90076-65-6": ("Methanesulfonamide, 1,1,1-trifluoro-N-[(trifluoromethyl)sulfonyl]-, lithium salt (1:1)",),
