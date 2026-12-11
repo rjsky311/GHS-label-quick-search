@@ -528,6 +528,9 @@ Frontend:
 - Export preview, backend export payloads, and frontend CSV fallback apply the
   same Chinese-name trust filter before a `Chinese Name` column is shown or
   written.
+- A stored favorite is a partial copy of an old lookup and never reaches a
+  detail view or a label. Opening its details or printing it looks the chemical
+  up again; a failed lookup shows a message instead of the stored copy.
 
 Production QA:
 

@@ -175,6 +175,8 @@ function App() {
     reviewIssueType: "",
   });
   const [preparedReprintingId, setPreparedReprintingId] = useState(null);
+  // CAS of the favorite being looked up before its detail view opens.
+  const [favoriteDetailLoadingCas, setFavoriteDetailLoadingCas] = useState("");
   const [dataCorrectionContext, setDataCorrectionContext] = useState(null);
   const [printBlockedInfo, setPrintBlockedInfo] = useState(null);
 
@@ -196,6 +198,7 @@ function App() {
   const singleSearchAbortRef = useRef(null);
   const batchSearchRequestRef = useRef(0);
   const batchSearchAbortRef = useRef(null);
+  // Printing a favorite and opening its detail view share one lookup.
   const favoritePrintRequestRef = useRef(0);
   const favoritePrintAbortRef = useRef(null);
   const favoritePrintCasRef = useRef("");
@@ -241,6 +244,7 @@ function App() {
     favoritePrintAbortRef.current = null;
     favoritePrintRequestRef.current += 1;
     favoritePrintCasRef.current = "";
+    setFavoriteDetailLoadingCas("");
     recentPrintAbortRef.current?.abort?.();
     recentPrintAbortRef.current = null;
     recentPrintRequestRef.current += 1;
@@ -850,27 +854,21 @@ function App() {
     t,
   ]);
 
-  const handleViewDetailFromFavorites = useCallback((item) => {
-    setSelectedResult(item);
-    closeSidebar();
-  }, [closeSidebar]);
-
   const handleViewDetailFromResults = useCallback((item) => {
     invalidateFavoritePrintLookup();
     setSelectedResult(item);
   }, [invalidateFavoritePrintLookup]);
 
-  const handlePrintLabelFromFavorites = useCallback(async (item) => {
+  // A stored favorite is a partial copy of an old lookup (no P-codes, no
+  // source), so it is only a pointer: look it up again before showing or
+  // printing it. Resolves to null when there is nothing to act on, because
+  // the lookup failed (already reported) or a newer action replaced it.
+  const refreshFavorite = useCallback(async (item, { failedMessage, onStart }) => {
     const casNumber = typeof item?.cas_number === "string" ? item.cas_number.trim() : "";
     invalidateFavoritePrintLookup();
     if (!casNumber) {
-      toast.error(
-        t("label.favoritePrintLookupFailed", {
-          defaultValue:
-            "Could not refresh this favorite before printing. Search it again, then print from the fresh result.",
-        }),
-      );
-      return;
+      toast.error(failedMessage);
+      return null;
     }
 
     const controller = new AbortController();
@@ -878,6 +876,7 @@ function App() {
     favoritePrintRequestRef.current = requestId;
     favoritePrintCasRef.current = casNumber;
     favoritePrintAbortRef.current = controller;
+    onStart?.(item.cas_number);
 
     setError("");
     try {
@@ -889,41 +888,66 @@ function App() {
         favoritePrintRequestRef.current !== requestId ||
         favoritePrintCasRef.current !== casNumber
       ) {
-        return;
+        return null;
       }
-      const refreshedItem = response.data;
-      const refreshedEffective = getEffectiveClassification(refreshedItem);
-      if (!refreshedItem?.found || !hasGhsData(refreshedEffective)) {
-        toast.error(t("label.noPrintableHazardData"));
-        return;
+      // PubChem did not answer. That is a failed lookup, not "no hazard data".
+      if (!response.data || response.data.upstream_error) {
+        toast.error(failedMessage);
+        return null;
       }
-      setSelectedForLabel([refreshedItem]);
-      closeSidebar();
-      setShowLabelModal(true);
+      return response.data;
     } catch (error) {
-      if (isCanceledRequest(error)) return;
+      if (isCanceledRequest(error)) return null;
       if (
         favoritePrintRequestRef.current !== requestId ||
         favoritePrintCasRef.current !== casNumber
       ) {
-        return;
+        return null;
       }
-      toast.error(
-        t("label.favoritePrintLookupFailed", {
-          defaultValue:
-            "Could not refresh this favorite before printing. Search it again, then print from the fresh result.",
-        }),
-      );
+      toast.error(failedMessage);
+      return null;
     } finally {
       if (favoritePrintRequestRef.current === requestId) {
         favoritePrintAbortRef.current = null;
+        setFavoriteDetailLoadingCas("");
       }
     }
+  }, [invalidateFavoritePrintLookup, isCanceledRequest]);
+
+  const handleViewDetailFromFavorites = useCallback(async (item) => {
+    const refreshedItem = await refreshFavorite(item, {
+      failedMessage: t("favorites.detailLookupFailed"),
+      onStart: setFavoriteDetailLoadingCas,
+    });
+    if (!refreshedItem) return;
+    if (!refreshedItem.found) {
+      toast.error(t("favorites.detailNotFound"));
+      return;
+    }
+    setSelectedResult(refreshedItem);
+    closeSidebar();
+  }, [closeSidebar, refreshFavorite, t]);
+
+  const handlePrintLabelFromFavorites = useCallback(async (item) => {
+    const refreshedItem = await refreshFavorite(item, {
+      failedMessage: t("label.favoritePrintLookupFailed", {
+        defaultValue:
+          "Could not refresh this favorite before printing. Search it again, then print from the fresh result.",
+      }),
+    });
+    if (!refreshedItem) return;
+    const refreshedEffective = getEffectiveClassification(refreshedItem);
+    if (!refreshedItem.found || !hasGhsData(refreshedEffective)) {
+      toast.error(t("label.noPrintableHazardData"));
+      return;
+    }
+    setSelectedForLabel([refreshedItem]);
+    closeSidebar();
+    setShowLabelModal(true);
   }, [
     closeSidebar,
     getEffectiveClassification,
-    invalidateFavoritePrintLookup,
-    isCanceledRequest,
+    refreshFavorite,
     setSelectedForLabel,
     t,
   ]);
@@ -1565,6 +1589,7 @@ function App() {
               onClearFavorites={handleClearFavorites}
               onToggleFavorite={handleToggleFavoriteFromFavorites}
               onViewDetail={handleViewDetailFromFavorites}
+              detailLoadingCas={favoriteDetailLoadingCas}
               onPrintLabel={handlePrintLabelFromFavorites}
             />
           )}
