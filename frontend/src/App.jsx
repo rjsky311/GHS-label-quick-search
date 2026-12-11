@@ -1233,6 +1233,13 @@ function App() {
         }
 
         const refreshed = rehydrateHistoricalPrintItems(record, currentResults);
+        if (
+          refreshed.issues.length > 0 &&
+          currentResults.some((result) => result?.upstream_error)
+        ) {
+          toast.error(t("label.recentPrintLookupFailed"));
+          return;
+        }
         if (refreshed.issues.length > 0 || refreshed.items.length === 0) {
           toast.error(
             t("label.recentPrintRefreshFailed", {
@@ -1252,12 +1259,7 @@ function App() {
       } catch (error) {
         if (isCanceledRequest(error)) return;
         if (recentPrintRequestRef.current !== requestId) return;
-        toast.error(
-          t("label.recentPrintRefreshFailed", {
-            defaultValue:
-              "Could not refresh this historical print job. Search the chemicals again before printing.",
-          }),
-        );
+        toast.error(t("label.recentPrintLookupFailed"));
       } finally {
         if (recentPrintRequestRef.current === requestId) {
           recentPrintAbortRef.current = null;

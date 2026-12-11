@@ -376,6 +376,9 @@ export function mergeRecentPrints(records, nextRecord, limit = 10) {
   const dedupKey = recentPrintKey(nextRecord);
   return [
     nextRecord,
-    ...previous.filter((record) => recentPrintKey(record) !== dedupKey),
+    // A reprint of what an incomplete record still holds is not that job.
+    ...previous.filter(
+      (record) => record.mayBeIncomplete || recentPrintKey(record) !== dedupKey,
+    ),
   ].slice(0, limit);
 }

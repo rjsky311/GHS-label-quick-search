@@ -127,7 +127,7 @@ export default function ResponsibleProfileControls({
               >
                 {tx(
                   "label.profileReprintNote",
-                  "This reprint uses the details of that earlier print; the ones you saved are unchanged. If you change or clear them here, that replaces what you saved.",
+                  "These are the details of that earlier print, used for this reprint only. The ones you saved are unchanged. Changing or clearing any of them here replaces all three you saved.",
                 )}
               </span>
             )}

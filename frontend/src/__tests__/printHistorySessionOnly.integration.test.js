@@ -1,5 +1,6 @@
 import { render, screen, fireEvent, waitFor, act, within } from "@testing-library/react";
 import axios from "axios";
+import { toast } from "sonner";
 import App from "@/App";
 import { buildPreparedSolutionItem } from "@/utils/preparedSolution";
 import { printLabels } from "@/utils/printLabels";
@@ -187,6 +188,41 @@ describe("lab details and label fields of a print-history job", () => {
     expect(stored(FIELDS_KEY)).toEqual({ ...savedFields, batchNumber: "NEW-2" });
   });
 
+  it("does not save that job's lab details when an edit changes nothing", async () => {
+    store(RECENT_PRINTS_KEY, [buildJob()]);
+    await openPrintPanelFromResults();
+    await loadRecentPrint();
+
+    const field = screen.getByTestId("responsible-profile-field-organization");
+    await act(async () => {
+      fireEvent.compositionStart(field);
+      fireEvent.compositionEnd(field);
+    });
+
+    expect(reprintNote()).toBeInTheDocument();
+    expect(stored(PROFILE_KEY)).toEqual(savedProfile);
+  });
+
+  it("shows and replaces a lab name kept in the old label field as one set", async () => {
+    store(RECENT_PRINTS_KEY, [
+      buildJob({
+        customLabelFields: { ...jobFields, labName: "Old name" },
+        labProfile: {},
+      }),
+    ]);
+    await openPrintPanelFromResults();
+    await loadRecentPrint();
+
+    expect(
+      screen.getByTestId("responsible-profile-field-organization"),
+    ).toHaveValue("Old name");
+    await click(screen.getByText("label.profileClear"));
+    await print();
+    expect(lastPrint().profile.organization).toBe("");
+    expect(lastPrint().fields).toEqual(jobFields);
+    expect(stored(FIELDS_KEY)).toEqual(savedFields);
+  });
+
   it("keeps the saved lab details for a job printed without any", async () => {
     store(RECENT_PRINTS_KEY, [buildJob({ labProfile: {} })]);
     await openPrintPanelFromResults();
@@ -278,6 +314,55 @@ describe("a print job of more than 12 chemicals", () => {
     ).toEqual([20, 10]);
   });
 
+  it("records every chemical when the job is handed to the printer", async () => {
+    const items = Array.from({ length: 13 }, (_, i) =>
+      buildLookup(`10000-${10 + i}-0`),
+    );
+    store(RECENT_PRINTS_KEY, [buildJob({ items })]);
+    await openPrintPanelFromResults();
+    await loadRecentPrint();
+    await print();
+    await act(async () => lastPrint().callbacks.onPrintHandoff());
+
+    const jobs = stored(RECENT_PRINTS_KEY);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0].items).toHaveLength(13);
+    expect(jobs[0].totalChemicals).toBe(13);
+  });
+
+  it.each([
+    ["a later lookup is refused", () => Promise.reject(new Error("429"))],
+    [
+      "PubChem does not answer for one chemical",
+      (casNumbers) =>
+        Promise.resolve({
+          data: casNumbers.map((cas, index) =>
+            index === 0
+              ? { cas_number: cas, found: false, upstream_error: true }
+              : buildLookup(cas),
+          ),
+        }),
+    ],
+  ])("asks to try again when %s", async (_, answerSecond) => {
+    const casNumbers = Array.from({ length: 30 }, (_item, i) => `10000-${10 + i}-0`);
+    store(RECENT_PRINTS_KEY, [
+      buildJob({ items: casNumbers.map((cas) => buildLookup(cas)) }),
+    ]);
+    await openPrintPanelFromResults();
+    axios.post.mockImplementation((url, body) =>
+      body.cas_numbers.length === 20
+        ? Promise.resolve({ data: body.cas_numbers.map((cas) => buildLookup(cas)) })
+        : answerSecond(body.cas_numbers),
+    );
+    await loadRecentPrint();
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+    expect(toast.error).toHaveBeenCalledWith("label.recentPrintLookupFailed");
+    expect(reprintNote()).not.toBeInTheDocument();
+    await print();
+    expect(lastPrint().items.map((item) => item.cas_number)).toEqual([CAS]);
+  });
+
   it("drops the rest of the lookups when the panel closes", async () => {
     const casNumbers = Array.from({ length: 30 }, (_, i) => `10000-${10 + i}-0`);
     store(RECENT_PRINTS_KEY, [
@@ -312,5 +397,13 @@ describe("a print job of more than 12 chemicals", () => {
     await openPrintPanelFromResults();
 
     expect(incompleteNote()).toHaveTextContent("at most 12 chemicals");
+
+    // Reprinting those 12 does not replace the record that may lack some.
+    await loadRecentPrint();
+    await print();
+    await act(async () => lastPrint().callbacks.onPrintHandoff());
+    expect(
+      stored(RECENT_PRINTS_KEY).map((job) => Boolean(job.mayBeIncomplete)),
+    ).toEqual([false, true]);
   });
 });

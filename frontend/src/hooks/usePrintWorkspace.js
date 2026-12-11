@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   arePrintLabelConfigsEqual,
   DEFAULT_LABEL_CONFIG,
@@ -41,20 +41,26 @@ function persistCustomLabelFields(fields) {
 
 /**
  * The lab details and label fields a print-history job was printed with. A
- * job without lab details keeps the saved ones: only a complete label prints
- * them, and it cannot print while they are missing.
+ * lab name from the old label field belongs to the lab details. A job without
+ * lab details keeps the saved ones: only a complete label prints them, and it
+ * cannot print while they are missing.
  */
 function readReprintDetails(record) {
-  const customLabelFields = normalizeCustomLabelFields(record.customLabelFields);
+  const { labName, ...customLabelFields } = normalizeCustomLabelFields(
+    record.customLabelFields
+  );
   const labProfile = normalizeLabProfile(record.labProfile);
+  labProfile.organization = labProfile.organization || labName;
   return {
     customLabelFields,
-    labProfile:
-      hasMeaningfulWorkspacePayload(labProfile) || customLabelFields.labName
-        ? labProfile
-        : null,
+    labProfile: hasMeaningfulWorkspacePayload(labProfile) ? labProfile : null,
   };
 }
+
+const isSameLabProfile = (first, second) =>
+  LAB_PROFILE_FIELDS.every(
+    (field) => (first?.[field] || "") === (second?.[field] || "")
+  );
 
 export default function usePrintWorkspace(adminKey = "") {
   const [labelConfig, setLabelConfigState] = useState(() =>
@@ -74,12 +80,19 @@ export default function usePrintWorkspace(adminKey = "") {
     clearLabProfile: clearSavedLabProfile,
   } = useLabProfile(adminKey);
   const { recentPrints, addRecentPrint, clearRecentPrints } = usePrintRecents(adminKey);
-  const customLabelFields =
-    reprintDetails?.customLabelFields ?? savedCustomLabelFields;
-  const labProfile = reprintDetails?.labProfile ?? savedLabProfile;
-  const isReprintLabProfile = LAB_PROFILE_FIELDS.some(
-    (field) => labProfile[field] !== savedLabProfile[field]
+  const customLabelFields = useMemo(
+    () =>
+      reprintDetails
+        ? {
+            ...savedCustomLabelFields,
+            ...(reprintDetails.labProfile ? { labName: "" } : {}),
+            ...reprintDetails.customLabelFields,
+          }
+        : savedCustomLabelFields,
+    [reprintDetails, savedCustomLabelFields]
   );
+  const labProfile = reprintDetails?.labProfile ?? savedLabProfile;
+  const isReprintLabProfile = !isSameLabProfile(labProfile, savedLabProfile);
 
   const setLabelConfig = useCallback((nextConfig) => {
     setLabelConfigState((prev) => {
@@ -105,35 +118,45 @@ export default function usePrintWorkspace(adminKey = "") {
   // reprint saves the edited field only, not that job's other one.
   const setCustomLabelFields = useCallback(
     (nextFields) => {
-      const shown = reprintDetails?.customLabelFields;
-      if (!shown) {
+      if (!reprintDetails) {
         saveCustomLabelFields(nextFields);
         return;
       }
       const next = normalizeCustomLabelFields(
-        typeof nextFields === "function" ? nextFields(shown) : nextFields
+        typeof nextFields === "function"
+          ? nextFields(customLabelFields)
+          : nextFields
       );
       const edited = Object.fromEntries(
-        Object.entries(next).filter(([key, value]) => value !== shown[key])
+        Object.entries(next).filter(
+          ([key, value]) => value !== customLabelFields[key]
+        )
       );
-      setReprintDetails((prev) => prev && { ...prev, customLabelFields: next });
-      if (Object.keys(edited).length > 0) {
-        saveCustomLabelFields((saved) => ({ ...saved, ...edited }));
-      }
+      if (Object.keys(edited).length === 0) return;
+      setReprintDetails(
+        (prev) =>
+          prev && {
+            ...prev,
+            customLabelFields: { ...prev.customLabelFields, ...edited },
+          }
+      );
+      saveCustomLabelFields((saved) => ({ ...saved, ...edited }));
     },
-    [reprintDetails, saveCustomLabelFields]
+    [customLabelFields, reprintDetails, saveCustomLabelFields]
   );
 
   // Organization, phone and address name one responsible party. An edit during
-  // a reprint saves all three as shown, so two parties are never mixed.
+  // a reprint saves all three as shown, so two parties are never mixed. The
+  // end of an IME composition reports the field even when nothing changed.
   const setLabProfile = useCallback(
     (nextProfile) => {
-      saveLabProfile(
-        typeof nextProfile === "function" ? nextProfile(labProfile) : nextProfile
-      );
+      const next =
+        typeof nextProfile === "function" ? nextProfile(labProfile) : nextProfile;
+      if (reprintDetails?.labProfile && isSameLabProfile(next, labProfile)) return;
+      saveLabProfile(next);
       setReprintDetails((prev) => prev && { ...prev, labProfile: null });
     },
-    [labProfile, saveLabProfile]
+    [labProfile, reprintDetails, saveLabProfile]
   );
 
   const clearLabProfile = useCallback(() => {
