@@ -1,3 +1,5 @@
+import { hasGhsData } from "@/utils/ghsAvailability";
+
 export function listGhsClassifications(chemical = {}) {
   return [
     {
@@ -58,8 +60,8 @@ export function getGhsClassificationFingerprint(classification = {}) {
 
 /**
  * What a stored fingerprint says about the label: every code it holds, and
- * who published it. An ECHA report's source is PubChem's notification
- * summary, whose counts and wording change with every ECHA update while the
+ * its source text. An ECHA report's source is PubChem's notification summary,
+ * whose counts and wording change with every ECHA update while the
  * classification itself does not, so any ECHA summary counts as "echa".
  */
 const getFingerprintIdentity = (fingerprint) => {
@@ -79,7 +81,7 @@ const getFingerprintIdentity = (fingerprint) => {
 
 /**
  * Find the classification a saved fingerprint stands for. An exact match
- * wins; otherwise the same codes from the same publisher. The stored format
+ * wins; otherwise the same codes and the same kind of source. The stored format
  * stays as it is, so choices and print history saved by earlier releases
  * still match, and an earlier release can still read new ones.
  */
@@ -97,9 +99,11 @@ const findClassificationIndex = (classifications, savedFingerprint) => {
 
 /**
  * The classification to show and print. `staleSelection` is true when the
- * user saved a choice that none of the current classifications match: the
- * default is returned, and callers must say so instead of treating it as
- * confirmed. `staleNote` is the note saved with that lost choice.
+ * user saved a choice that cannot be matched to a current classification;
+ * callers must ask again instead of treating what is shown as confirmed.
+ * What is shown then is the default, or, with `isCustom`, whatever now sits
+ * at the saved position: the result row used to save nothing else.
+ * `staleNote` is the note saved with that choice.
  */
 export function resolveSelectedGhsClassification(
   chemical,
@@ -124,19 +128,19 @@ export function resolveSelectedGhsClassification(
     requestedIndex >= 0 &&
     requestedIndex < classifications.length;
   const hasFingerprintMatch = fingerprintIndex >= 0;
-  // A favorite is an older, partial copy of a lookup (`added_at`), so not
-  // matching it says nothing about what PubChem lists now.
-  const staleSelection =
-    !hasFingerprintMatch &&
-    !hasRequestedIndex &&
-    !chemical.added_at &&
-    Boolean(requestedFingerprint || setting?.selectedIndex != null);
   const selectedIndex = hasFingerprintMatch
     ? fingerprintIndex
     : hasRequestedIndex
       ? requestedIndex
       : 0;
   const selected = classifications[selectedIndex] || classifications[0] || {};
+  // Not judged: a favorite, which is an older, partial copy of a lookup
+  // (`added_at`), and a chemical with no GHS data, which cannot be printed.
+  const staleSelection =
+    Boolean(requestedFingerprint || setting?.selectedIndex != null) &&
+    !hasFingerprintMatch &&
+    !chemical.added_at &&
+    hasGhsData(selected);
 
   return {
     pictograms: selected.pictograms || [],

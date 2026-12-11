@@ -256,6 +256,32 @@ describe("selectedGhsClassification", () => {
       ).toMatchObject({ isCustom: false, staleSelection: true });
     });
 
+    it("asks again when an earlier release saved only the position", () => {
+      // The result row's "set as primary" kept no fingerprint. The list is
+      // ranked by report count, so another report may sit there by now.
+      expect(
+        resolveSelectedGhsClassification(chemical, {
+          "64-17-5": { selectedIndex: 1, note: "Supplier SDS" },
+        }),
+      ).toMatchObject({
+        signal_word: "Warning",
+        isCustom: true,
+        customIndex: 1,
+        staleSelection: true,
+        note: "Supplier SDS",
+        staleNote: "Supplier SDS",
+      });
+    });
+
+    it("has nothing to confirm when the chemical has no GHS data", () => {
+      expect(
+        resolveSelectedGhsClassification(
+          { cas_number: "64-17-5", found: true, other_classifications: [] },
+          savedFor(withAlternate().other_classifications[0]),
+        ),
+      ).toMatchObject({ isCustom: false, staleSelection: false });
+    });
+
     it("does not judge a favorite's older copy against PubChem", () => {
       const saved = savedFor(listGhsClassifications(withAlternate())[0], {
         selectedIndex: 0,

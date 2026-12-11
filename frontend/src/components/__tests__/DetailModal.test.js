@@ -551,6 +551,13 @@ describe('DetailModal', () => {
           />,
         );
 
+        // Nothing in the comparison is marked as the current choice.
+        expect(
+          screen.queryByTestId('comparison-selected'),
+        ).not.toBeInTheDocument();
+        expect(
+          screen.queryByText('detail.customSettingsHint'),
+        ).not.toBeInTheDocument();
         const notice = screen.getByTestId('detail-stale-classification');
         expect(notice).toHaveTextContent('classificationChoice.staleTitle');
         expect(notice).toHaveTextContent('classificationChoice.staleNote');
@@ -583,6 +590,46 @@ describe('DetailModal', () => {
           'supplier SDS, 2026',
         );
       });
+
+      it.each([
+        [
+          'saved by position only',
+          { selectedIndex: 1, note: '' },
+          { isCustom: true, customIndex: 1 },
+          1,
+        ],
+        [
+          'saved without a position',
+          { classificationFingerprint: 'ghs-classification.v1:{}', note: '' },
+          {},
+          undefined,
+        ],
+      ])(
+        'does not confirm a choice %s when only the note is edited',
+        (_label, saved, effective, savedIndex) => {
+          render(
+            <DetailModal
+              {...defaultProps}
+              customGHSSettings={{ [mockFoundResult.cas_number]: saved }}
+              getEffectiveClassification={createMockGetEffective({
+                staleSelection: true,
+                ...effective,
+              })}
+            />,
+          );
+
+          fireEvent.change(
+            screen.getByPlaceholderText('detail.customNotePlaceholder'),
+            { target: { value: 'checked' } },
+          );
+
+          expect(defaultProps.onSetCustomClassification).toHaveBeenCalledWith(
+            mockFoundResult.cas_number,
+            savedIndex,
+            'checked',
+          );
+        },
+      );
 
       it('can be settled when only one classification is left', () => {
         render(

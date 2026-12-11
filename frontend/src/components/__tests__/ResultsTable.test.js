@@ -1470,6 +1470,38 @@ describe('ResultsTable', () => {
       );
     });
 
+    it('asks again for a choice that was saved by position only', () => {
+      const cas = mockFoundResult.cas_number;
+      render(
+        <ResultsTable
+          {...defaultProps}
+          results={[mockFoundResult]}
+          getEffectiveClassification={createMockGetEffective({
+            ...mockFoundResult.other_classifications[0],
+            isCustom: true,
+            customIndex: 1,
+            staleSelection: true,
+          })}
+        />
+      );
+
+      expect(
+        screen.getByTestId(`stale-classification-${cas}`),
+      ).toHaveTextContent('classificationChoice.positionTitle');
+      // Not "user-confirmed", and not "system-suggested" either.
+      expect(
+        screen.queryByTestId(`classification-state-${cas}`),
+      ).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId(`stale-classification-${cas}-confirm`));
+      expect(defaultProps.onSetCustomClassification).toHaveBeenCalledWith(
+        cas,
+        1,
+        '',
+        mockFoundResult.other_classifications[0],
+      );
+    });
+
     it('keeps the earlier note when another classification replaces a lost choice', () => {
       render(
         <ResultsTable

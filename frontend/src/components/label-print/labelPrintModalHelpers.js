@@ -120,17 +120,26 @@ export function hasMultipleGhsClassificationOptions(chem = {}) {
   );
 }
 
-/** A choice was saved for this chemical, but no current classification matches it. */
-export function hasStaleGhsClassificationChoice(chem = {}, customGHSSettings = {}) {
-  return Boolean(
-    resolveSelectedGhsClassification(chem, customGHSSettings)?.staleSelection,
-  );
+/**
+ * Chemicals whose saved classification choice has to be confirmed again,
+ * split by what this print would use for them: the default (`unmatched`) or
+ * whatever now sits at the saved position (`positionOnly`).
+ */
+export function getStaleGhsClassificationItems(chems = [], customGHSSettings = {}) {
+  const unmatched = [];
+  const positionOnly = [];
+  chems.forEach((chem) => {
+    const selected = resolveSelectedGhsClassification(chem, customGHSSettings);
+    if (!selected?.staleSelection) return;
+    (selected.isCustom ? positionOnly : unmatched).push(chem);
+  });
+  return { unmatched, positionOnly };
 }
 
 export function hasManualGhsClassificationChoice(chem = {}, customGHSSettings = {}) {
   const selected = resolveSelectedGhsClassification(chem, customGHSSettings);
   // The label falls back to the default here, so nobody has confirmed it.
-  if (selected?.staleSelection) return false;
+  if (selected?.staleSelection && !selected.isCustom) return false;
 
   return Boolean(
     selected?.isCustom ||

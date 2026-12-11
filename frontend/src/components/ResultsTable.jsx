@@ -608,6 +608,8 @@ export default function ResultsTable({
 
   const renderClassificationState = (result, effective, testIdKey) => {
     if (!hasMultipleClassifications(result)) return null;
+    // Neither confirmed nor suggested by the system; the row's notice says so.
+    if (effective?.staleSelection && effective.isCustom) return null;
     const confirmed = hasManualClassificationSelection(result, effective);
 
     return (

@@ -32,9 +32,9 @@ import {
   getPrintTargetForConfig,
   getQrTargetRoleLabel,
   getQrTargetSourceLabel,
+  getStaleGhsClassificationItems,
   interpolateText,
   hasManualGhsClassificationChoice,
-  hasStaleGhsClassificationChoice,
   hasMultipleGhsClassificationOptions,
   resolveResponsibleProfile,
   resolveLayoutProfile,
@@ -326,10 +326,7 @@ export default function LabelPrintModal({
     [selectedForLabel, customGHSSettings],
   );
   const staleClassificationItems = useMemo(
-    () =>
-      selectedForLabel.filter((chem) =>
-        hasStaleGhsClassificationChoice(chem, customGHSSettings),
-      ),
+    () => getStaleGhsClassificationItems(selectedForLabel, customGHSSettings),
     [selectedForLabel, customGHSSettings],
   );
   const describeWarningExamples = (items) =>
@@ -340,9 +337,6 @@ export default function LabelPrintModal({
         return [chem.cas_number, names[0]].filter(Boolean).join(" · ");
       })
       .filter(Boolean);
-  const staleClassificationExamples = describeWarningExamples(
-    staleClassificationItems,
-  );
   const multipleGhsWarningExamples = describeWarningExamples(
     unconfirmedMultipleGhsItems,
   );
@@ -2176,12 +2170,8 @@ export default function LabelPrintModal({
                 {printBlockedFeedback}
 
                 <StaleClassificationPrintWarning
-                  count={staleClassificationItems.length}
-                  examples={staleClassificationExamples}
-                  remainingCount={
-                    staleClassificationItems.length -
-                    staleClassificationExamples.length
-                  }
+                  items={staleClassificationItems}
+                  describeExamples={describeWarningExamples}
                   tx={tx}
                 />
 

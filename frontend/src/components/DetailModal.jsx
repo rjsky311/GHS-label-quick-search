@@ -454,9 +454,12 @@ export default function DetailModal({
               <h3 className="mb-2 flex items-center gap-2 text-sm font-medium text-[hsl(var(--notebook-action))]">
                 <LayoutGrid className="w-4 h-4" /> {t("detail.customSettings")}
               </h3>
-              <p className="mb-3 text-xs text-[hsl(var(--notebook-muted-ink))]">
-                {t("detail.customSettingsHint")}
-              </p>
+              {/* "You can print now" does not go with the notice above. */}
+              {!effective.staleSelection && (
+                <p className="mb-3 text-xs text-[hsl(var(--notebook-muted-ink))]">
+                  {t("detail.customSettingsHint")}
+                </p>
+              )}
               <div
                 className="notebook-note mb-3 flex items-start gap-2 rounded-md px-3 py-2 text-xs leading-5"
                 data-testid="detail-source-conflict-note"
@@ -486,14 +489,19 @@ export default function DetailModal({
                   placeholder={t("detail.customNotePlaceholder")}
                   value={customGHSSettings[result.cas_number]?.note || ""}
                   onChange={(e) => {
-                    const savedIndex =
-                      customGHSSettings[result.cas_number]?.selectedIndex;
-                    if (savedIndex != null && !effective.isCustom) {
-                      // The saved choice does not match what is shown. Keep it
-                      // as it was: typing a note must not confirm the default.
+                    const saved = customGHSSettings[result.cas_number];
+                    const hasSavedChoice =
+                      saved?.selectedIndex != null ||
+                      Boolean(saved?.classificationFingerprint);
+                    if (
+                      hasSavedChoice &&
+                      (effective.staleSelection || !effective.isCustom)
+                    ) {
+                      // The saved choice does not stand for what is shown. Keep
+                      // it as it was: typing a note must not confirm the latter.
                       onSetCustomClassification(
                         result.cas_number,
-                        savedIndex,
+                        saved.selectedIndex,
                         e.target.value,
                       );
                       return;
@@ -583,7 +591,11 @@ export default function DetailModal({
                   classification: cls,
                   index: idx,
                 }))}
-                selectedIndex={effective.customIndex}
+                // Nothing is confirmed while the saved choice is unmatched, so
+                // every column, the default too, offers "set as primary".
+                selectedIndex={
+                  effective.staleSelection ? null : effective.customIndex
+                }
                 onSelectClassification={(idx) =>
                   onSetCustomClassification(
                     result.cas_number,

@@ -128,6 +128,30 @@ describe('useCustomGHS', () => {
     expect(eff.report_count).toBe('8');
   });
 
+  it('keeps asking about a position-only choice until it is confirmed', () => {
+    localStorage.setItem(
+      CUSTOM_GHS_KEY,
+      JSON.stringify({ '64-17-5': { selectedIndex: 1, note: '' } }),
+    );
+    const { result } = renderHook(() => useCustomGHS());
+    const effective = () =>
+      result.current.getEffectiveClassification(mockResult);
+    expect(effective()).toMatchObject({ isCustom: true, staleSelection: true });
+
+    act(() => result.current.setCustomClassification('64-17-5', 1, 'a note'));
+    expect(effective()).toMatchObject({ note: 'a note', staleSelection: true });
+
+    act(() =>
+      result.current.setCustomClassification(
+        '64-17-5',
+        1,
+        'a note',
+        mockResult.other_classifications[0],
+      ),
+    );
+    expect(effective()).toMatchObject({ isCustom: true, staleSelection: false });
+  });
+
   it('getEffectiveClassification falls back to default for out-of-range index', () => {
     const { result } = renderHook(() => useCustomGHS());
     act(() => result.current.setCustomClassification('64-17-5', 99));

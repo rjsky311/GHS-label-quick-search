@@ -8,7 +8,10 @@ import {
   RecommendedOutputSummary,
 } from "../label-print/LabelPrintOutcomeSections";
 import PrintOutputPlanDetails from "../label-print/PrintOutputPlanDetails";
-import { getGhsClassificationFingerprint } from "@/utils/selectedGhsClassification";
+import {
+  getGhsClassificationFingerprint,
+  listGhsClassifications,
+} from "@/utils/selectedGhsClassification";
 
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -1113,29 +1116,35 @@ describe("LabelPrintModal", () => {
   });
 
   it("does not warn after the primary GHS version has been manually confirmed", () => {
-    renderModal({
-      selectedForLabel: [
-        makeChem({
-          cas_number: "7647-01-0",
-          name_en: "Hydrochloric acid",
-          has_multiple_classifications: true,
-          other_classifications: [
-            {
-              pictograms: [{ code: "GHS05" }],
-              hazard_statements: [{ code: "H314", text_en: "Causes burns." }],
-              precautionary_statements: [],
-              signal_word: "Danger",
-            },
-          ],
-        }),
+    const chemical = makeChem({
+      cas_number: "7647-01-0",
+      name_en: "Hydrochloric acid",
+      has_multiple_classifications: true,
+      other_classifications: [
+        {
+          pictograms: [{ code: "GHS05" }],
+          hazard_statements: [{ code: "H314", text_en: "Causes burns." }],
+          precautionary_statements: [],
+          signal_word: "Danger",
+        },
       ],
+    });
+    renderModal({
+      selectedForLabel: [chemical],
       customGHSSettings: {
         "7647-01-0": {
           selectedIndex: 0,
           note: "confirmed default",
+          classificationFingerprint: getGhsClassificationFingerprint(
+            listGhsClassifications(chemical)[0],
+          ),
         },
       },
     });
+
+    expect(
+      screen.queryByTestId("print-stale-classification-warning"),
+    ).not.toBeInTheDocument();
 
     expect(
       screen.queryByTestId("print-multiple-ghs-warning"),
@@ -1203,6 +1212,24 @@ describe("LabelPrintModal", () => {
       expect(
         screen.getByTestId("print-stale-classification-warning"),
       ).toHaveTextContent("7647-01-0");
+      expect(
+        screen.queryByTestId("print-multiple-ghs-warning"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("asks again when an earlier release saved only the position", () => {
+      renderModal({
+        selectedForLabel: [makeHydrochloricAcid([savedAlternate])],
+        customGHSSettings: { "7647-01-0": { selectedIndex: 1 } },
+      });
+
+      const notice = screen.getByTestId("print-stale-classification-position");
+      expect(notice).toHaveTextContent("only kept the position");
+      expect(notice).toHaveTextContent("7647-01-0 · Hydrochloric acid");
+      expect(
+        screen.queryByTestId("print-stale-classification-unmatched"),
+      ).not.toBeInTheDocument();
+      // Its text says the default will be printed, which is not true here.
       expect(
         screen.queryByTestId("print-multiple-ghs-warning"),
       ).not.toBeInTheDocument();
