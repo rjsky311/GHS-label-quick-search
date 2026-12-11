@@ -14,8 +14,8 @@ A row needs a person when hazard data is shown and either:
 - the report behind the main classification names something the record does not
   list: it may be about another substance (glucose oxidase's H334 on D-glucose).
 
-Wrong reports among the other classifications are counted, not flagged: a label
-carries the main one unless the user picks another.
+A row also needs a person when a report among the other classifications has a name
+the record does not list and nobody has read: a user can pick it and print it.
 
 Reviewed rows live in reviewed_cas_resolutions.py when the record was wrong, and
 in dictionary_audit_reviewed.py when the record is right despite what this flags.
@@ -191,7 +191,19 @@ def report_key(name: str) -> str:
 def unread_other_reports(row: Dict[str, Any]) -> List[str]:
     """Of those, the ones nobody has read. It may be another substance's data."""
     read = REVIEWED_OTHER_REPORTS.get(row["cas"], ())
-    return [name for name in other_reports_off_record(row) if report_key(name) not in read]
+    return [
+        name for name in other_reports_off_record(row) if name not in read and report_key(name) not in read
+    ]
+
+
+def is_reviewed(row: Dict[str, Any]) -> bool:
+    """True if a person accepted this record, with this main report if the review names one."""
+    accepted = REVIEWED_AUDIT_ROWS.get(row["cas"])
+    return bool(
+        accepted
+        and accepted["cid"] == row.get("cid")
+        and accepted.get("main_report") in (None, row.get("primary_report_name"))
+    )
 
 
 def build_report(rows: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
@@ -212,10 +224,9 @@ def build_report(rows: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
             "pictograms": row.get("pictograms"),
             "reasons": reasons,
         }
-        accepted = REVIEWED_AUDIT_ROWS.get(cas)
         # A reviewed row settles who the record is, and nothing newer than that.
-        if accepted and accepted["cid"] == row.get("cid") and not (unread or row.get("upstream_error")):
-            reviewed.append({**item, "note": accepted["note"]})
+        if is_reviewed(row) and not (unread or row.get("upstream_error")):
+            reviewed.append({**item, "note": REVIEWED_AUDIT_ROWS[cas]["note"]})
         else:
             needs_person.append(item)
 
