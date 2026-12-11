@@ -43,6 +43,7 @@ import {
   buildPreparedSolutionItem,
   buildPresetRecord,
   buildRecentRecord,
+  isPreparedSolutionItem,
 } from "@/utils/preparedSolution";
 import { getSolventLookupQuery } from "@/utils/preparedSolventHazards";
 import {
@@ -202,6 +203,7 @@ function App() {
   const favoritePrintCasRef = useRef("");
   const recentPrintRequestRef = useRef(0);
   const recentPrintAbortRef = useRef(null);
+  const [recentPrintLoadingId, setRecentPrintLoadingId] = useState(null);
   const preparedReprintRequestRef = useRef(0);
   const preparedReprintAbortRef = useRef(null);
   const batchProgressClearTimeoutRef = useRef(null);
@@ -245,6 +247,7 @@ function App() {
     recentPrintAbortRef.current?.abort?.();
     recentPrintAbortRef.current = null;
     recentPrintRequestRef.current += 1;
+    setRecentPrintLoadingId(null);
   }, []);
 
   const invalidatePreparedReprintLookup = useCallback(() => {
@@ -345,12 +348,14 @@ function App() {
     deleteTemplate,
     loadTemplate,
     labProfile,
+    isReprintLabProfile,
     setLabProfile,
     clearLabProfile,
     recentPrints,
     addRecentPrint,
     clearRecentPrints,
     loadRecentPrint,
+    endReprint,
   } = usePrintWorkspace(pilotAdminKey);
   // Tier 2 PR-2A: recent prepared-solution workflow inputs. localStorage-
   // only, parent-scoped on read inside PrepareSolutionModal. Carries
@@ -556,6 +561,7 @@ function App() {
     setPreparedFlowActive(false);
     setPrintBlockedInfo(null);
     setLabelQuantities({});
+    endReprint();
 
     if (typeof window !== "undefined") {
       window.history.replaceState({}, "", window.location.pathname || "/");
@@ -563,7 +569,7 @@ function App() {
         window.scrollTo({ top: 0, behavior: "smooth" });
       });
     }
-  }, [closeSidebar, replaceResultsView, setLabelQuantities]);
+  }, [closeSidebar, endReprint, replaceResultsView, setLabelQuantities]);
 
   const logUnresolvedSearch = useCallback(
     (query, queryType, result, meta = {}) => {
@@ -1201,19 +1207,32 @@ function App() {
       const requestId = recentPrintRequestRef.current + 1;
       recentPrintRequestRef.current = requestId;
       recentPrintAbortRef.current = controller;
+      setRecentPrintLoadingId(record.id);
       setPrintBlockedInfo(null);
       try {
-        const response = await axios.post(
-          `${API}/search`,
-          { cas_numbers: [...casNumbers, ...solventCasNumbers] },
-          { signal: controller.signal },
-        );
-        if (recentPrintRequestRef.current !== requestId) return;
+        // In the same chunks as a batch search: a job can hold a full batch.
+        const lookupCasNumbers = [...casNumbers, ...solventCasNumbers];
+        const currentResults = [];
+        for (
+          let start = 0;
+          start < lookupCasNumbers.length;
+          start += BATCH_SEARCH_CHUNK_SIZE
+        ) {
+          const response = await axios.post(
+            `${API}/search`,
+            {
+              cas_numbers: lookupCasNumbers.slice(
+                start,
+                start + BATCH_SEARCH_CHUNK_SIZE,
+              ),
+            },
+            { signal: controller.signal },
+          );
+          if (recentPrintRequestRef.current !== requestId) return;
+          if (Array.isArray(response.data)) currentResults.push(...response.data);
+        }
 
-        const refreshed = rehydrateHistoricalPrintItems(
-          record,
-          Array.isArray(response.data) ? response.data : [],
-        );
+        const refreshed = rehydrateHistoricalPrintItems(record, currentResults);
         if (refreshed.issues.length > 0 || refreshed.items.length === 0) {
           toast.error(
             t("label.recentPrintRefreshFailed", {
@@ -1226,6 +1245,9 @@ function App() {
 
         loadRecentPrint(record);
         setSelectedForLabel(refreshed.items);
+        // A prepared solution is as short-lived here as when it was prepared:
+        // closing the panel clears it, and its quantity, from the selection.
+        setPreparedFlowActive(refreshed.items.some(isPreparedSolutionItem));
         setShowLabelModal(true);
       } catch (error) {
         if (isCanceledRequest(error)) return;
@@ -1239,6 +1261,7 @@ function App() {
       } finally {
         if (recentPrintRequestRef.current === requestId) {
           recentPrintAbortRef.current = null;
+          setRecentPrintLoadingId(null);
         }
       }
     },
@@ -1441,6 +1464,7 @@ function App() {
     invalidateFavoritePrintLookup();
     setShowLabelModal(false);
     setPrintBlockedInfo(null);
+    endReprint();
     if (preparedFlowActive) {
       setSelectedForLabel([]);
       setLabelQuantities({});
@@ -1448,9 +1472,10 @@ function App() {
       return;
     }
     // A reprint ends with the panel. The chemicals stay selected and go back
-    // to the choices saved for them.
+    // to the choices saved for them, like the lab details and label fields.
     setSelectedForLabel(dropPrintHistorySelections);
   }, [
+    endReprint,
     invalidateFavoritePrintLookup,
     preparedFlowActive,
     setSelectedForLabel,
@@ -1763,6 +1788,7 @@ function App() {
             customLabelFields={customLabelFields}
             onCustomLabelFieldsChange={setCustomLabelFields}
             labProfile={labProfile}
+            isReprintLabProfile={isReprintLabProfile}
             onLabProfileChange={setLabProfile}
             onClearLabProfile={clearLabProfile}
             labelQuantities={labelQuantities}
@@ -1775,6 +1801,7 @@ function App() {
             onLoadTemplate={loadTemplate}
             onDeleteTemplate={deleteTemplate}
             recentPrints={recentPrints}
+            recentPrintLoadingId={recentPrintLoadingId}
             onLoadRecentPrint={handleLoadRecentPrint}
             onClearRecentPrints={clearRecentPrints}
             printBlockedInfo={printBlockedInfo}

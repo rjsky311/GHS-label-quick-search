@@ -38,6 +38,7 @@ export default function ResponsibleProfileControls({
   fieldTotal,
   required,
   labProfile,
+  isReprintLabProfile = false,
   onLabProfileChange,
   onClearLabProfile,
   t,
@@ -119,6 +120,17 @@ export default function ResponsibleProfileControls({
             >
               {status}
             </span>
+            {isReprintLabProfile && (
+              <span
+                className="mt-1 block text-xs leading-5"
+                data-testid="responsible-profile-reprint-note"
+              >
+                {tx(
+                  "label.profileReprintNote",
+                  "This reprint uses the details of that earlier print; the ones you saved are unchanged. If you change or clear them here, that replaces what you saved.",
+                )}
+              </span>
+            )}
           </span>
         </span>
         <span className="notebook-status-chip shrink-0 rounded px-2 py-1 text-xs font-semibold">

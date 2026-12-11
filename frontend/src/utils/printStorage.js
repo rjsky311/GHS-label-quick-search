@@ -6,7 +6,8 @@ import {
 } from "@/utils/selectedGhsClassification";
 
 export const PRINT_TEMPLATE_SCHEMA = 2;
-export const PRINT_JOB_SCHEMA = 2;
+// 3: every chemical of the job is kept, and statements by code only.
+export const PRINT_JOB_SCHEMA = 3;
 export const PRINT_JOB_SNAPSHOT_KIND = "historical-print-snapshot";
 export const PRINT_JOB_REQUERY_POLICY = "fresh-lookup-required-before-reuse";
 
@@ -15,18 +16,23 @@ export const EMPTY_CUSTOM_LABEL_FIELDS = Object.freeze({
   batchNumber: "",
 });
 
-const MAX_RECENT_ITEMS = 12;
+// Records before schema 3 kept only this many chemicals and did not say so.
+const LEGACY_PRINT_JOB_ITEM_LIMIT = 12;
 
 function sanitizeString(value) {
   return typeof value === "string" ? value : "";
 }
 
-function sanitizeStatement(statement) {
-  return {
-    code: sanitizeString(statement?.code),
-    text_zh: sanitizeString(statement?.text_zh),
-    text_en: sanitizeString(statement?.text_en),
-  };
+/**
+ * Only the codes of the statements. A reprint always takes their wording from
+ * a fresh lookup, and the wording would be three quarters of the record.
+ */
+function sanitizeStatementCodes(statements) {
+  return Array.isArray(statements)
+    ? statements
+        .map((statement) => ({ code: sanitizeString(statement?.code) }))
+        .filter((statement) => statement.code)
+    : [];
 }
 
 function sanitizePictogram(pictogram) {
@@ -87,24 +93,10 @@ export function sanitizeChemicalForPrintRecord(
         .map(sanitizePictogram)
         .filter((pictogram) => pictogram.code)
     : [];
-  const hazardStatements = Array.isArray(chemical?.hazard_statements)
-    ? chemical.hazard_statements
-        .map(sanitizeStatement)
-        .filter(
-          (statement) =>
-            statement.code || statement.text_zh || statement.text_en,
-        )
-    : [];
-  const precautionaryStatements = Array.isArray(
+  const hazardStatements = sanitizeStatementCodes(chemical?.hazard_statements);
+  const precautionaryStatements = sanitizeStatementCodes(
     chemical?.precautionary_statements,
-  )
-    ? chemical.precautionary_statements
-        .map(sanitizeStatement)
-        .filter(
-          (statement) =>
-            statement.code || statement.text_zh || statement.text_en,
-        )
-    : [];
+  );
   const primarySource = sanitizeString(chemical?.primary_source);
   const storedClassificationFingerprint = sanitizeString(
     chemical?.selected_classification_fingerprint ||
@@ -226,7 +218,6 @@ export function buildPrintJobRecord({
     ? items
         .map(sanitizeChemicalForPrintRecord)
         .filter((item) => item && item.cas_number)
-        .slice(0, MAX_RECENT_ITEMS)
     : [];
 
   if (sanitizedItems.length === 0) return null;
@@ -271,6 +262,11 @@ export function normalizePrintJob(record) {
 
   if (items.length === 0) return null;
 
+  const mayBeIncomplete =
+    record.mayBeIncomplete === true ||
+    (!(Number(record.schemaVersion) >= PRINT_JOB_SCHEMA) &&
+      items.length === LEGACY_PRINT_JOB_ITEM_LIMIT);
+
   return {
     schemaVersion: PRINT_JOB_SCHEMA,
     id: sanitizeString(record.id) || `print-${Date.now()}`,
@@ -283,6 +279,7 @@ export function normalizePrintJob(record) {
     labProfile: normalizeLabProfile(record.labProfile),
     labelQuantities: normalizeLabelQuantities(record.labelQuantities, items),
     totalChemicals: items.length,
+    ...(mayBeIncomplete ? { mayBeIncomplete } : {}),
     totalLabels:
       Number(record.totalLabels) ||
       items.reduce(
