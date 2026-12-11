@@ -1,5 +1,53 @@
 # Project Status And Next Plan
 
+## Release checkpoint — 2026-12-11 (`8e7db89`)
+
+Runtime release for #99, #101, #102, #103 and #104, all found by the same first-user test
+as `7b37f15`. Every other classification now names its publisher and report; a saved
+choice that no longer matches asks to be confirmed again; a favorite is looked up again
+before its details open; loading a print-history job changes neither the saved choice nor
+the saved lab details, and keeps every chemical of the job. The owner approved the label
+changes below and the release; release and acceptance by Claude.
+
+- **Label content changed for 17 substances** (listed in #99). The old parser ran a report
+  without pictograms into the one before it, so codes of a second report were printed on
+  the main label. 16 lose H-codes that belong to that report (for example H402 on ammonia),
+  8 of them also P-codes, and one prints H412 once instead of twice. Pictograms and signal
+  words are unchanged, no code of a main report is lost, and the removed codes stay
+  selectable as their own classification. Methyl benzoate, 2-bromotoluene and decanal lose
+  H227, which Taiwan's labelling rule lists and the EU does not.
+- Release SHA: `8e7db893ad5a3ae21db113dfd93f5b70e3188efd` (equal to `main`; its tree equals
+  the tree verified before merge).
+- Frontend: Cloudflare Pages `ghs-label-quick-search-shadow` Direct Upload, production
+  deployment `ee98542b-8f9e-4508-b411-42d8cbce9b69`, Node v22.23.5 and npm 11.6.2 from a
+  clean clone, uploaded with `wrangler pages deploy --branch main`. All 47 servable files
+  on the canonical domain match the build.
+- Backend: Railway `ghs-backend` native deploy `9f6b1ded-22e5-4fc6-912f-68318dc43575`,
+  `railway up` from the clean clone after setting `BUILD_GIT_SHA` with `--skip-deploys`.
+- Rollback references: frontend `8c3df9e9-7e7a-4445-af48-a4c2acb80c0a`, backend
+  `5cad7360-6bcd-49ba-a92e-ee580e7b86f5` (SHA `7b37f15`).
+- Before merge, on the combined tree: frontend 1,708 tests, print contract 344, QA scripts
+  61, print PDFs 42/42, backend 634 passed and 1 skipped, docs, i18n, lint, build and
+  bundle budget. Production QA scripts against a local build passed before the last commit
+  of #99, which only touches the dictionary audit. CI passed on every PR after it was
+  brought up to date with `main`.
+- Dictionary audit: 1,754 rows, 0 need a person, 0 common reagent changes, 0 stale reviewed
+  rows. Nine substances whose report names were not on the record were checked against ECHA,
+  NITE and Safe Work Australia; an independent review agreed on all nine and recomputed the
+  17 label changes.
+- Acceptance: both `build-info.json` and `/api/health` report the release SHA; health
+  `healthy`, PDF available; CORS allows only the canonical and Pages origins; security
+  headers present on both; Download PDF gives a desktop a file with 0 share calls and a
+  phone 1 share call with 0 downloads. `qa:production-health`, `qa:production-pdf-canary`,
+  `qa:production-search-ui`, `qa:production-prepared` (9/9), `qa:production-batch-print`,
+  `qa:production-lab-ready-batch` and `qa:production-product` passed from macOS.
+  Production Print QA in product mode, manual run `48733509104`, passed.
+- On production: the 17 changed and 9 reviewed substances (25 in all) return the audited
+  content; before the release the same check failed for all 25. All 82 common reagents
+  match the audit. Opening an old favorite prints the full label (29 P-codes for
+  dichloromethane), and loading print history passes 18 of 18 checks, where a build without
+  #103 and #104 passes 5.
+
 ## Release checkpoint — 2026-12-11 (`7b37f15`)
 
 Runtime release for #97. A first-time user on a 390px phone walked from search to a
