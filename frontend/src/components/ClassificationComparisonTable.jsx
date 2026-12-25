@@ -10,6 +10,7 @@ import {
 import {
   SOURCE_CATEGORY,
   buildClassificationEvidenceSummary,
+  getClassificationSourceDetail,
 } from "@/utils/classificationEvidence";
 
 /**
@@ -138,7 +139,9 @@ export default function ClassificationComparisonTable({
       case SOURCE_CATEGORY.MANUAL:
         return t("compare.evidenceSourceManual");
       case SOURCE_CATEGORY.OTHER:
-        return t("compare.evidenceSourceOther");
+        // Name the publisher (日本 NITE, 歐盟 CLP 法規, ...) instead of "其他來源".
+        if (summary.publisherLabelKey) return t(summary.publisherLabelKey);
+        return summary.publisherName || t("compare.evidenceSourceOther");
       default:
         return t("compare.evidenceSourceUnknown");
     }
@@ -165,7 +168,9 @@ export default function ClassificationComparisonTable({
         >
           {t("compare.evidenceReportCount", { count: summary.reportCount })}
         </span>
-      ) : (
+      ) : summary.sourceCategory === SOURCE_CATEGORY.OTHER ? null : (
+        // Only ECHA counts company notifications; a NITE or EU CLP report
+        // has no count to be missing.
         <span
           className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600"
           data-testid={`comparison-evidence-badge-report-count-${colIdx}`}
@@ -213,7 +218,7 @@ export default function ClassificationComparisonTable({
           const isWarning = sw === "Warning";
           const colHCodes = getColumnHCodes(col);
           const colPCodes = getColumnPCodes(col);
-          const source = col.classification?.source;
+          const source = getClassificationSourceDetail(col.classification);
           const evidence = evidenceSummaries[colIdx];
 
           return (
@@ -742,7 +747,7 @@ export default function ClassificationComparisonTable({
                 {t("compare.rowSource")}
               </td>
               {columns.map((col, colIdx) => {
-                const source = col.classification?.source;
+                const source = getClassificationSourceDetail(col.classification);
                 const isSelected = isSameChemical && selectedIndex === col.index;
                 return (
                   <td

@@ -35,7 +35,7 @@ export default function Header({
     ? t("header.switchToEnglish")
     : t("header.switchToChinese");
   const headerButtonBase =
-    "relative min-h-12 w-auto min-w-[4.25rem] shrink-0 flex-col gap-1 px-2 py-1.5 text-xs sm:min-w-28 sm:flex-row sm:justify-start sm:px-3 sm:py-2";
+    "relative min-h-12 w-auto min-w-[3.75rem] flex-1 shrink-0 flex-col gap-1 px-1.5 py-1.5 text-xs sm:min-w-28 sm:flex-none sm:flex-row sm:justify-start sm:px-3 sm:py-2";
   const headerButtonLabelClass =
     "max-w-[3.75rem] truncate sm:max-w-none";
   const preparedButtonTitle =
@@ -89,7 +89,7 @@ export default function Header({
               <p className="truncate font-[var(--font-mono)] text-xs text-[hsl(var(--notebook-muted-ink))]">{t("header.subtitle")}</p>
             </div>
           </a>
-          <div className="flex flex-nowrap gap-2 overflow-x-auto py-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible sm:py-0">
+          <div className="flex flex-nowrap gap-1.5 overflow-x-auto py-1 sm:gap-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible sm:py-0">
             {showPilotDashboardButton ? (
               <Button
                 onClick={onTogglePilotDashboard}

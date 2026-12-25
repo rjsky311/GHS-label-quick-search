@@ -158,6 +158,22 @@ describe('buildExportPreview', () => {
     expect(preview.rows[0].cells[11]).toBe('0');
     expect(preview.rows[0].cells[12]).toBe('export.noReviewAction');
     expect(preview.rows[0].cells[13]).toBe('ECHA C&L Notifications Summary');
+
+    const nite = buildExportPreview(
+      [
+        {
+          ...mockResult,
+          primary_source: null,
+          primary_source_name: 'NITE-CMC',
+          primary_report_name: 'Ethanol - FY2019 (Revised classification)',
+        },
+      ],
+      { t: (key) => key },
+    );
+    // Same rule as the backend CSV/XLSX: publisher, then the report's name.
+    expect(nite.rows[0].cells[13]).toBe(
+      'NITE-CMC — Ethanol - FY2019 (Revised classification)',
+    );
     expect(preview.rows[0].cells[14]).toBe('120');
     expect(preview.rows[0].cells[16]).toBe('export.cacheHit');
     expect(preview.rows[0].cells[17]).toBe('export.referenceCount');

@@ -4,6 +4,7 @@ export default function MultipleGhsPrintWarning({
   items = [],
   examples = [],
   remainingCount = 0,
+  isReprint = false,
   tx,
 }) {
   if (items.length === 0) return null;
@@ -27,10 +28,15 @@ export default function MultipleGhsPrintWarning({
       </summary>
       <div className="mt-2 pl-6">
         <p className="text-xs leading-5 text-[hsl(var(--notebook-ink))]">
-          {tx(
-            "label.multipleGhsPrintWarningBody",
-            "This print will use the system-suggested primary classification unless you confirm a different version in the result row or detail view before printing.",
-          )}
+          {isReprint
+            ? tx(
+                "label.multipleGhsReprintWarningBody",
+                "This reprint uses the classification of that earlier print, and its record does not show that you confirmed this version. To use another one, close this window, confirm it in the result row or detail view, and print from there.",
+              )
+            : tx(
+                "label.multipleGhsPrintWarningBody",
+                "This print will use the system-suggested primary classification unless you confirm a different version in the result row or detail view before printing.",
+              )}
         </p>
         {examples.length > 0 && (
           <div

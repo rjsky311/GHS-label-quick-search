@@ -1349,6 +1349,219 @@ describe('ResultsTable', () => {
       expect(within(expanded).getByTestId('ghs-img-GHS07')).toBeInTheDocument();
     });
 
+    it('shows how each alternate differs from the current primary classification', () => {
+      render(
+        <ResultsTable
+          {...defaultProps}
+          results={[mockFoundResult]}
+          expandedOtherClassifications={{
+            [mockFoundResult.cas_number]: true,
+          }}
+        />
+      );
+
+      const cas = mockFoundResult.cas_number;
+      expect(
+        screen.getByTestId(`other-classifications-hint-${cas}`),
+      ).toHaveTextContent('results.otherClassificationsCompareHint');
+      // Primary has H225 + H319; alternate 2 has H302 only.
+      expect(
+        screen.getByTestId(`other-classification-diff-added-${cas}-1`),
+      ).toHaveTextContent('results.classificationDiffAdded');
+      expect(
+        screen.getByTestId(`other-classification-diff-added-${cas}-1`),
+      ).toHaveAttribute('title', 'H302 吞食有害');
+      expect(
+        screen.getByTestId(`other-classification-diff-removed-${cas}-1`),
+      ).toHaveAttribute('title', 'H225 高度易燃液體和蒸氣\nH319 造成嚴重眼睛刺激');
+      expect(
+        screen.getByTestId(`other-classification-source-${cas}-1`),
+      ).toHaveTextContent('results.sourceEcha');
+    });
+
+    it('names who published each alternate and what its report calls the substance', () => {
+      const cas = mockFoundResult.cas_number;
+      const nite = {
+        ...mockFoundResult,
+        other_classifications: [
+          {
+            ...mockFoundResult.other_classifications[0],
+            source: null,
+            report_count: null,
+            source_name: 'NITE-CMC',
+            report_name: 'Ethanol - FY2019 (Revised classification)',
+          },
+        ],
+      };
+      render(
+        <ResultsTable
+          {...defaultProps}
+          results={[nite]}
+          expandedOtherClassifications={{ [cas]: true }}
+        />
+      );
+
+      expect(
+        screen.getByTestId(`other-classification-source-${cas}-1`),
+      ).toHaveTextContent(/^results\.sourceNite$/);
+      expect(
+        screen.getByTestId(`other-classification-report-name-${cas}-1`),
+      ).toHaveTextContent('results.reportName');
+    });
+
+    it('compares against the selected alternate once the user changed the primary', () => {
+      render(
+        <ResultsTable
+          {...defaultProps}
+          results={[mockFoundResult]}
+          expandedOtherClassifications={{
+            [mockFoundResult.cas_number]: true,
+          }}
+          getEffectiveClassification={createMockGetEffective({
+            ...mockFoundResult.other_classifications[0],
+            isCustom: true,
+            customIndex: 1,
+          })}
+        />
+      );
+
+      const cas = mockFoundResult.cas_number;
+      // The default classification is now listed as the alternative, with its
+      // own source and report count.
+      expect(
+        screen.queryByTestId(`other-classification-option-${cas}-1`),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByTestId(`other-classification-diff-added-${cas}-0`),
+      ).toHaveAttribute('title', 'H225 高度易燃液體和蒸氣\nH319 造成嚴重眼睛刺激');
+      expect(
+        screen.getByTestId(`other-classification-source-${cas}-0`),
+      ).toHaveTextContent('results.sourceEcha · results.reportCountBadge');
+    });
+
+    it('saves the chosen classification itself, not only its position', () => {
+      render(
+        <ResultsTable
+          {...defaultProps}
+          results={[mockFoundResult]}
+          expandedOtherClassifications={{
+            [mockFoundResult.cas_number]: true,
+          }}
+        />
+      );
+
+      fireEvent.click(screen.getByText('results.setAsPrimary'));
+
+      expect(defaultProps.onSetCustomClassification).toHaveBeenCalledWith(
+        mockFoundResult.cas_number,
+        1,
+        '',
+        mockFoundResult.other_classifications[0],
+      );
+    });
+
+    it('says when a saved choice no longer matches and confirms the shown one in place', () => {
+      const cas = mockFoundResult.cas_number;
+      render(
+        <ResultsTable
+          {...defaultProps}
+          results={[mockFoundResult]}
+          getEffectiveClassification={createMockGetEffective({
+            staleSelection: true,
+            staleNote: 'supplier SDS',
+          })}
+        />
+      );
+
+      const notice = screen.getByTestId(`stale-classification-${cas}`);
+      expect(notice).toHaveTextContent('classificationChoice.staleTitle');
+      expect(notice).toHaveTextContent('classificationChoice.staleBody');
+      expect(notice).toHaveTextContent('classificationChoice.staleNote');
+      expect(
+        screen.getByTestId(`data-quality-chip-stale-classification-choice-${cas}`),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId(`classification-state-${cas}`)).toHaveTextContent(
+        'results.classificationStateSystemSuggested',
+      );
+      // One explanation per row, not the notice and the generic guidance.
+      expect(
+        screen.queryByTestId(`data-quality-next-action-${cas}`),
+      ).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId(`stale-classification-${cas}-confirm`));
+      expect(defaultProps.onSetCustomClassification).toHaveBeenCalledWith(
+        cas,
+        0,
+        'supplier SDS',
+        expect.objectContaining({
+          pictograms: mockFoundResult.ghs_pictograms,
+          source: mockFoundResult.primary_source,
+        }),
+      );
+    });
+
+    it('asks again for a choice that was saved by position only', () => {
+      const cas = mockFoundResult.cas_number;
+      render(
+        <ResultsTable
+          {...defaultProps}
+          results={[mockFoundResult]}
+          getEffectiveClassification={createMockGetEffective({
+            ...mockFoundResult.other_classifications[0],
+            isCustom: true,
+            customIndex: 1,
+            staleSelection: true,
+            note: 'supplier SDS',
+            staleNote: 'supplier SDS',
+          })}
+        />
+      );
+
+      const notice = screen.getByTestId(`stale-classification-${cas}`);
+      expect(notice).toHaveTextContent('classificationChoice.positionTitle');
+      expect(notice).toHaveTextContent('classificationChoice.staleNote');
+      // Not "user-confirmed", and not "system-suggested" either.
+      expect(
+        screen.queryByTestId(`classification-state-${cas}`),
+      ).not.toBeInTheDocument();
+      const row = screen.getByTestId(`result-ghs-visual-${cas}`).closest('tr');
+      expect(row.innerHTML).not.toContain('results.customMarker');
+      expect(row).not.toHaveTextContent('supplier SDS');
+
+      fireEvent.click(screen.getByTestId(`stale-classification-${cas}-confirm`));
+      expect(defaultProps.onSetCustomClassification).toHaveBeenCalledWith(
+        cas,
+        1,
+        'supplier SDS',
+        mockFoundResult.other_classifications[0],
+      );
+    });
+
+    it('keeps the earlier note when another classification replaces a lost choice', () => {
+      render(
+        <ResultsTable
+          {...defaultProps}
+          results={[mockFoundResult]}
+          expandedOtherClassifications={{
+            [mockFoundResult.cas_number]: true,
+          }}
+          getEffectiveClassification={createMockGetEffective({
+            staleSelection: true,
+            staleNote: 'supplier SDS',
+          })}
+        />
+      );
+
+      fireEvent.click(screen.getByText('results.setAsPrimary'));
+
+      expect(defaultProps.onSetCustomClassification).toHaveBeenCalledWith(
+        mockFoundResult.cas_number,
+        1,
+        'supplier SDS',
+        mockFoundResult.other_classifications[0],
+      );
+    });
+
     it('does not show toggle when result has no other classifications', () => {
       render(<ResultsTable {...defaultProps} results={[mockWarningResult]} />);
       expect(screen.queryByText(/results\.otherClassifications/)).not.toBeInTheDocument();
@@ -1480,7 +1693,37 @@ describe('ResultsTable', () => {
       ).not.toBeInTheDocument();
       expect(
         screen.getByTestId(`source-badge-other-${vendor.cas_number}`)
-      ).toHaveTextContent('results.sourceOther');
+      ).toHaveTextContent('Some SDS vendor notification');
+    });
+
+    it("shows the chosen alternate's own source once the user sets it as primary", () => {
+      const cas = mockFoundResult.cas_number;
+      render(
+        <ResultsTable
+          {...defaultProps}
+          results={[mockFoundResult]}
+          getEffectiveClassification={createMockGetEffective({
+            ...mockFoundResult.other_classifications[0],
+            source: null,
+            report_count: null,
+            source_name: 'NITE-CMC',
+            report_name: 'Ethanol - FY2019 (Revised classification)',
+            isCustom: true,
+            customIndex: 1,
+          })}
+        />
+      );
+
+      expect(screen.queryByTestId(`source-badge-echa-${cas}`)).not.toBeInTheDocument();
+      expect(screen.getByTestId(`source-badge-other-${cas}`)).toHaveTextContent(
+        'results.sourceNite',
+      );
+      expect(screen.getByTestId(`source-badge-other-${cas}`)).toHaveAttribute(
+        'title',
+        'NITE-CMC — Ethanol - FY2019 (Revised classification)',
+      );
+      // ECHA's 236 notifications belong to the default report, not this one.
+      expect(screen.queryByText('results.reportCountBadge')).not.toBeInTheDocument();
     });
 
     it('omits all provenance chips when backend did not supply them', () => {

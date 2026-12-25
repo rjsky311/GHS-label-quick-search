@@ -38,6 +38,7 @@ export default function ResponsibleProfileControls({
   fieldTotal,
   required,
   labProfile,
+  isReprintLabProfile = false,
   onLabProfileChange,
   onClearLabProfile,
   t,
@@ -119,6 +120,17 @@ export default function ResponsibleProfileControls({
             >
               {status}
             </span>
+            {isReprintLabProfile && (
+              <span
+                className="mt-1 block text-xs leading-5"
+                data-testid="responsible-profile-reprint-note"
+              >
+                {tx(
+                  "label.profileReprintNote",
+                  "These are the details of that earlier print, used for this reprint only. The ones you saved are unchanged. Changing or clearing any of them here replaces all three you saved.",
+                )}
+              </span>
+            )}
           </span>
         </span>
         <span className="notebook-status-chip shrink-0 rounded px-2 py-1 text-xs font-semibold">
@@ -132,7 +144,7 @@ export default function ResponsibleProfileControls({
             {required
               ? tx(
                   "label.profileRequiredHint",
-                  "Complete primary labels need this identity before printing.",
+                  "Complete primary labels must name who is responsible. For a bottle as purchased, use the manufacturer or supplier (name, phone, and address are on its original label or in section 1 of the SDS). For a container you filled or prepared, use the responsible lab.",
                 )
               : tx(
                   "label.profileOptionalHint",

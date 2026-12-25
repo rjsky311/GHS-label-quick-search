@@ -1,13 +1,13 @@
 import { normalizePrintLabelConfig } from "@/constants/labelStocks";
 import { buildPreparedSolutionItem } from "@/utils/preparedSolution";
 import {
-  applySelectedGhsClassification,
   getGhsClassificationFingerprint,
   listGhsClassifications,
 } from "@/utils/selectedGhsClassification";
 
 export const PRINT_TEMPLATE_SCHEMA = 2;
-export const PRINT_JOB_SCHEMA = 2;
+// 3: every chemical of the job is kept, and statements by code only.
+export const PRINT_JOB_SCHEMA = 3;
 export const PRINT_JOB_SNAPSHOT_KIND = "historical-print-snapshot";
 export const PRINT_JOB_REQUERY_POLICY = "fresh-lookup-required-before-reuse";
 
@@ -16,18 +16,23 @@ export const EMPTY_CUSTOM_LABEL_FIELDS = Object.freeze({
   batchNumber: "",
 });
 
-const MAX_RECENT_ITEMS = 12;
+// Records before schema 3 kept only this many chemicals and did not say so.
+const LEGACY_PRINT_JOB_ITEM_LIMIT = 12;
 
 function sanitizeString(value) {
   return typeof value === "string" ? value : "";
 }
 
-function sanitizeStatement(statement) {
-  return {
-    code: sanitizeString(statement?.code),
-    text_zh: sanitizeString(statement?.text_zh),
-    text_en: sanitizeString(statement?.text_en),
-  };
+/**
+ * Only the codes of the statements. A reprint always takes their wording from
+ * a fresh lookup, and the wording would be three quarters of the record.
+ */
+function sanitizeStatementCodes(statements) {
+  return Array.isArray(statements)
+    ? statements
+        .map((statement) => ({ code: sanitizeString(statement?.code) }))
+        .filter((statement) => statement.code)
+    : [];
 }
 
 function sanitizePictogram(pictogram) {
@@ -88,24 +93,10 @@ export function sanitizeChemicalForPrintRecord(
         .map(sanitizePictogram)
         .filter((pictogram) => pictogram.code)
     : [];
-  const hazardStatements = Array.isArray(chemical?.hazard_statements)
-    ? chemical.hazard_statements
-        .map(sanitizeStatement)
-        .filter(
-          (statement) =>
-            statement.code || statement.text_zh || statement.text_en,
-        )
-    : [];
-  const precautionaryStatements = Array.isArray(
+  const hazardStatements = sanitizeStatementCodes(chemical?.hazard_statements);
+  const precautionaryStatements = sanitizeStatementCodes(
     chemical?.precautionary_statements,
-  )
-    ? chemical.precautionary_statements
-        .map(sanitizeStatement)
-        .filter(
-          (statement) =>
-            statement.code || statement.text_zh || statement.text_en,
-        )
-    : [];
+  );
   const primarySource = sanitizeString(chemical?.primary_source);
   const storedClassificationFingerprint = sanitizeString(
     chemical?.selected_classification_fingerprint ||
@@ -123,6 +114,12 @@ export function sanitizeChemicalForPrintRecord(
         })
       : "");
 
+  const customNote = sanitizeString(chemical?.customNote);
+  const classificationConfirmed = [
+    chemical?.classification_confirmed,
+    chemical?.selected_classification_confirmed,
+  ].find((value) => typeof value === "boolean");
+
   return {
     cas_number: sanitizeString(chemical.cas_number),
     name_en: sanitizeString(chemical.name_en),
@@ -135,10 +132,18 @@ export function sanitizeChemicalForPrintRecord(
     hazard_statements: hazardStatements,
     precautionary_statements: precautionaryStatements,
     primary_source: primarySource,
+    // Which report was printed: kept for the record, not part of the fingerprint.
+    primary_source_name: sanitizeString(chemical?.primary_source_name),
+    primary_report_name: sanitizeString(chemical?.primary_report_name),
+    primary_report_count: sanitizeString(chemical?.primary_report_count),
     retrieved_at: sanitizeString(chemical?.retrieved_at),
     classification_fingerprint: classificationFingerprint,
+    // Whether the user had confirmed this classification or it was only the
+    // default. Records saved before this field cannot tell, except that a
+    // note was only ever kept with a confirmed choice.
+    classification_confirmed: classificationConfirmed ?? Boolean(customNote),
     snapshot_kind: PRINT_JOB_SNAPSHOT_KIND,
-    customNote: sanitizeString(chemical?.customNote),
+    customNote,
     isPreparedSolution: Boolean(chemical?.isPreparedSolution),
     preparedSolution: sanitizePreparedSolution(chemical?.preparedSolution),
   };
@@ -217,7 +222,6 @@ export function buildPrintJobRecord({
     ? items
         .map(sanitizeChemicalForPrintRecord)
         .filter((item) => item && item.cas_number)
-        .slice(0, MAX_RECENT_ITEMS)
     : [];
 
   if (sanitizedItems.length === 0) return null;
@@ -262,6 +266,11 @@ export function normalizePrintJob(record) {
 
   if (items.length === 0) return null;
 
+  const mayBeIncomplete =
+    record.mayBeIncomplete === true ||
+    (!(Number(record.schemaVersion) >= PRINT_JOB_SCHEMA) &&
+      items.length === LEGACY_PRINT_JOB_ITEM_LIMIT);
+
   return {
     schemaVersion: PRINT_JOB_SCHEMA,
     id: sanitizeString(record.id) || `print-${Date.now()}`,
@@ -274,6 +283,7 @@ export function normalizePrintJob(record) {
     labProfile: normalizeLabProfile(record.labProfile),
     labelQuantities: normalizeLabelQuantities(record.labelQuantities, items),
     totalChemicals: items.length,
+    ...(mayBeIncomplete ? { mayBeIncomplete } : {}),
     totalLabels:
       Number(record.totalLabels) ||
       items.reduce(
@@ -284,6 +294,12 @@ export function normalizePrintJob(record) {
   };
 }
 
+/**
+ * Rebuild the items of an earlier print from fresh lookup results. Each item
+ * keeps the full fresh result and names the classification of that job in
+ * `print_history_selection`, which applies to the reprint only: the choices
+ * saved for these chemicals stay as they are.
+ */
 export function rehydrateHistoricalPrintItems(record, currentResults) {
   const snapshots = Array.isArray(record?.items) ? record.items : [];
   const currentByCas = new Map(
@@ -292,7 +308,6 @@ export function rehydrateHistoricalPrintItems(record, currentResults) {
       .map((item) => [item.cas_number, item]),
   );
   const items = [];
-  const classificationSelections = [];
   const issues = [];
 
   snapshots.forEach((snapshot) => {
@@ -308,10 +323,9 @@ export function rehydrateHistoricalPrintItems(record, currentResults) {
     const storedFingerprint = sanitizeString(
       snapshot?.classification_fingerprint,
     );
-    let effective = current;
+    let printHistorySelection = null;
     if (storedFingerprint) {
-      const classifications = listGhsClassifications(current);
-      const selectedIndex = classifications.findIndex(
+      const selectedIndex = listGhsClassifications(current).findIndex(
         (classification) =>
           getGhsClassificationFingerprint(classification) === storedFingerprint,
       );
@@ -324,48 +338,40 @@ export function rehydrateHistoricalPrintItems(record, currentResults) {
         return;
       }
 
-      const selectedClassification = classifications[selectedIndex];
-      effective = applySelectedGhsClassification(current, {
-        [cas]: {
-          selectedIndex,
-          classificationFingerprint: storedFingerprint,
-          note: sanitizeString(snapshot?.customNote),
-        },
-      });
-      classificationSelections.push({
-        casNumber: cas,
+      printHistorySelection = {
         selectedIndex,
-        classification: selectedClassification,
         classificationFingerprint: storedFingerprint,
         note: sanitizeString(snapshot?.customNote),
-      });
+        confirmed: snapshot?.classification_confirmed === true,
+      };
     }
 
+    let item = current;
     if (snapshot?.isPreparedSolution) {
       // The solvent is looked up again by the caller (its CAS is in
       // `currentResults`); without a fresh usable result the label prints
       // "Solvent hazards not included" instead of reusing stored hazards.
       const solventCas = sanitizeString(snapshot.preparedSolution?.solventCas);
-      const prepared = buildPreparedSolutionItem(
-        effective,
-        snapshot.preparedSolution,
-        { solventResult: solventCas ? currentByCas.get(solventCas) || null : null },
-      );
-      if (!prepared) {
+      item = buildPreparedSolutionItem(current, snapshot.preparedSolution, {
+        solventResult: solventCas ? currentByCas.get(solventCas) || null : null,
+      });
+      if (!item) {
         issues.push({ type: "historical-prepared-item-invalid", cas });
         return;
       }
-      items.push(prepared);
-      return;
     }
 
-    items.push(effective);
+    items.push(
+      printHistorySelection
+        ? { ...item, print_history_selection: printHistorySelection }
+        : item,
+    );
   });
 
   if (issues.length > 0) {
-    return { items: [], classificationSelections: [], issues };
+    return { items: [], issues };
   }
-  return { items, classificationSelections, issues: [] };
+  return { items, issues: [] };
 }
 
 export function mergeRecentPrints(records, nextRecord, limit = 10) {
@@ -374,6 +380,9 @@ export function mergeRecentPrints(records, nextRecord, limit = 10) {
   const dedupKey = recentPrintKey(nextRecord);
   return [
     nextRecord,
-    ...previous.filter((record) => recentPrintKey(record) !== dedupKey),
+    // A reprint of what an incomplete record still holds is not that job.
+    ...previous.filter(
+      (record) => record.mayBeIncomplete || recentPrintKey(record) !== dedupKey,
+    ),
   ].slice(0, limit);
 }

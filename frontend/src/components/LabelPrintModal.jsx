@@ -32,6 +32,7 @@ import {
   getPrintTargetForConfig,
   getQrTargetRoleLabel,
   getQrTargetSourceLabel,
+  getStaleGhsClassificationItems,
   interpolateText,
   hasManualGhsClassificationChoice,
   hasMultipleGhsClassificationOptions,
@@ -58,7 +59,9 @@ import {
   modalViewportPanelClassName,
 } from "@/components/ui/modalViewport";
 import MultipleGhsPrintWarning from "@/components/label-print/MultipleGhsPrintWarning";
+import ReprintClassificationWarning from "@/components/label-print/ReprintClassificationWarning";
 import SelectedLabelsControls from "@/components/label-print/SelectedLabelsControls";
+import StaleClassificationPrintWarning from "@/components/label-print/StaleClassificationPrintWarning";
 import StockSizeSelector from "@/components/label-print/StockSizeSelector";
 import {
   PrintRunSummary,
@@ -71,6 +74,11 @@ import {
 import {
   BATCH_PRINT_REPRESENTATIVE,
 } from "@/utils/printBatchPlanner";
+import { resolveEffectiveChemicalForPrint } from "@/utils/printContentModel";
+import {
+  getReprintClassificationDifferences,
+  isReprintClassificationConfirmed,
+} from "@/utils/printHistorySelection";
 import {
   PRINT_CONTENT_ROLE,
   PRINT_HAZARD_TEXT_MODE,
@@ -133,6 +141,7 @@ export default function LabelPrintModal({
   customLabelFields,
   onCustomLabelFieldsChange,
   labProfile = {},
+  isReprintLabProfile = false,
   onLabProfileChange,
   onClearLabProfile,
   labelQuantities,
@@ -145,6 +154,7 @@ export default function LabelPrintModal({
   onLoadTemplate,
   onDeleteTemplate,
   recentPrints = [],
+  recentPrintLoadingId = null,
   onLoadRecentPrint,
   onClearRecentPrints,
   printBlockedInfo = null,
@@ -166,6 +176,11 @@ export default function LabelPrintModal({
     useState(false);
   const [isPdfExporting, setIsPdfExporting] = useState(false);
   const [pdfExportError, setPdfExportError] = useState("");
+  // Once the responsible profile has been missing while this modal is open,
+  // keep its section open and in the same place after it is completed, so
+  // finishing the last field does not make the form jump away mid-entry.
+  const [profileNeededThisSession, setProfileNeededThisSession] =
+    useState(false);
   const prefersPdfPrimary = useMemo(isMobilePdfPreferredEnvironment, []);
 
   const tx = (key, fallback, options = {}) => {
@@ -309,22 +324,36 @@ export default function LabelPrintModal({
     t,
   );
   const visibleRecentPrints = recentPrints.slice(0, 5);
+  const reprintClassificationDifferences = useMemo(
+    () => getReprintClassificationDifferences(selectedForLabel, customGHSSettings),
+    [selectedForLabel, customGHSSettings],
+  );
   const unconfirmedMultipleGhsItems = useMemo(
     () =>
       selectedForLabel.filter(
         (chem) =>
           hasMultipleGhsClassificationOptions(chem) &&
-          !hasManualGhsClassificationChoice(chem, customGHSSettings),
+          !(chem.print_history_selection
+            ? isReprintClassificationConfirmed(chem, customGHSSettings)
+            : hasManualGhsClassificationChoice(chem, customGHSSettings)),
       ),
     [selectedForLabel, customGHSSettings],
   );
-  const multipleGhsWarningExamples = unconfirmedMultipleGhsItems
-    .slice(0, 3)
-    .map((chem) => {
-      const names = buildDisplayNames(chem, "both", currentLocale);
-      return [chem.cas_number, names[0]].filter(Boolean).join(" · ");
-    })
-    .filter(Boolean);
+  const staleClassificationItems = useMemo(
+    () => getStaleGhsClassificationItems(selectedForLabel, customGHSSettings),
+    [selectedForLabel, customGHSSettings],
+  );
+  const describeWarningExamples = (items) =>
+    items
+      .slice(0, 3)
+      .map((chem) => {
+        const names = buildDisplayNames(chem, "both", currentLocale);
+        return [chem.cas_number, names[0]].filter(Boolean).join(" · ");
+      })
+      .filter(Boolean);
+  const multipleGhsWarningExamples = describeWarningExamples(
+    unconfirmedMultipleGhsItems,
+  );
   const multipleGhsWarningRemainingCount = Math.max(
     0,
     unconfirmedMultipleGhsItems.length - multipleGhsWarningExamples.length,
@@ -467,7 +496,10 @@ export default function LabelPrintModal({
     labelQuantities,
     selectedForLabel,
   });
-  const previewChem = activeBatchPreviewItem?.chemical || firstSelectedChem;
+  const previewChem = resolveEffectiveChemicalForPrint(
+    activeBatchPreviewItem?.chemical || firstSelectedChem,
+    customGHSSettings,
+  );
   const batchItemsNeedingReview = hasBatchPrintPlan
     ? batchPrintPlan.items.filter(
         (item) => item.requiresAcknowledgement || item.excluded,
@@ -682,6 +714,12 @@ export default function LabelPrintModal({
     outputPlan.outputKind === PRINT_OUTPUT_KIND.COMPLETE_PRIMARY;
   const responsibleProfileMissing =
     outputPlanState === PRINT_OUTPUT_PLAN_STATE.MISSING_REQUIRED_PROFILE;
+  useEffect(() => {
+    if (responsibleProfileMissing) setProfileNeededThisSession(true);
+  }, [responsibleProfileMissing]);
+  const keepResponsibleProfileInPlace =
+    responsibleProfileMissing ||
+    (responsibleProfileRequired && profileNeededThisSession);
   const responsibleProfileTone = responsibleProfileMissing
     ? "danger"
     : responsibleProfileRequired
@@ -1856,13 +1894,14 @@ export default function LabelPrintModal({
 
   const responsibleProfileControls = (
     <ResponsibleProfileControls
-      open={responsibleProfileMissing}
+      open={keepResponsibleProfileInPlace}
       tone={responsibleProfileTone}
       status={responsibleProfileStatus}
       presentCount={responsibleProfilePresentCount}
       fieldTotal={RESPONSIBLE_PROFILE_FIELDS.length}
       required={responsibleProfileRequired}
       labProfile={labProfile}
+      isReprintLabProfile={isReprintLabProfile}
       onLabProfileChange={onLabProfileChange}
       onClearLabProfile={onClearLabProfile}
       t={t}
@@ -2063,6 +2102,9 @@ export default function LabelPrintModal({
           items={unconfirmedMultipleGhsItems}
           examples={multipleGhsWarningExamples}
           remainingCount={multipleGhsWarningRemainingCount}
+          isReprint={unconfirmedMultipleGhsItems.some(
+            (chem) => chem.print_history_selection,
+          )}
           tx={tx}
         />
 
@@ -2093,7 +2135,7 @@ export default function LabelPrintModal({
         data-testid="label-modal-panel"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="notebook-print-modal-header flex shrink-0 items-center justify-between px-6 py-4">
+        <div className="notebook-print-modal-header flex shrink-0 items-center justify-between px-4 py-3 sm:px-6 sm:py-4">
           <div>
             <p className="notebook-kicker mt-0">
               03 - {tx("label.previewTitle", "Live preview")}
@@ -2104,7 +2146,7 @@ export default function LabelPrintModal({
             >
               <Tag className="h-5 w-5 text-[hsl(var(--notebook-action))]" /> {t("label.title")}
             </h2>
-            <p className="mt-1 text-sm text-[hsl(var(--notebook-muted-ink))]">
+            <p className="mt-1 hidden text-sm text-[hsl(var(--notebook-muted-ink))] sm:block">
               {tx(
                 "label.settingsPreviewIntro",
                 "The app chooses a printable output first. Adjust only when the preview needs a different physical stock.",
@@ -2146,7 +2188,19 @@ export default function LabelPrintModal({
                   tx={tx}
                 />
 
+                <ReprintClassificationWarning
+                  differences={reprintClassificationDifferences}
+                  locale={currentLocale}
+                  tx={tx}
+                />
+
                 {printBlockedFeedback}
+
+                <StaleClassificationPrintWarning
+                  items={staleClassificationItems}
+                  describeExamples={describeWarningExamples}
+                  tx={tx}
+                />
 
                 <LabelOutputSelector
                   currentStockName={currentStockName}
@@ -2158,11 +2212,11 @@ export default function LabelPrintModal({
 
               {recommendedPrintDecision}
 
-              {isProfileBlocked && responsibleProfileControls}
+              {keepResponsibleProfileInPlace && responsibleProfileControls}
 
               {primaryPrintSettings}
 
-              {!isProfileBlocked && responsibleProfileControls}
+              {!keepResponsibleProfileInPlace && responsibleProfileControls}
 
               {printDecisionDetails}
 
@@ -2174,7 +2228,9 @@ export default function LabelPrintModal({
                 onToggleSelectForLabel={onToggleSelectForLabel}
                 plannedPrintLabelCount={plannedPrintLabelCount}
                 plannedPrintPageCount={plannedPrintPageCount}
-                selectedForLabel={selectedForLabel}
+                selectedForLabel={selectedForLabel.map((chem) =>
+                  resolveEffectiveChemicalForPrint(chem, customGHSSettings),
+                )}
                 t={t}
                 totalLabels={totalLabels}
                 tx={tx}
@@ -2186,6 +2242,7 @@ export default function LabelPrintModal({
                 customLabelFields={customLabelFields}
                 printTemplates={printTemplates}
                 visibleRecentPrints={visibleRecentPrints}
+                recentPrintLoadingId={recentPrintLoadingId}
                 currentLocale={currentLocale}
                 formatPrintTimestamp={formatPrintTimestamp}
                 updateVisualConfig={updateVisualConfig}

@@ -10,6 +10,7 @@ import {
   hasRenderableGhsPictograms,
 } from "@/utils/ghsAvailability";
 import { getReferenceLinks } from "@/utils/sdsLinks";
+import { getClassificationSourceDetail } from "@/utils/classificationEvidence";
 import {
   DATA_QUALITY_ISSUE_TYPES,
   getDataQualityIssueDisplayLabel,
@@ -186,7 +187,11 @@ function buildExportTrustCells(result, t) {
     reviewIssues.length
       ? getExportPrimaryReviewActionLabel(reviewIssues[0].type, t)
       : t("export.noReviewAction"),
-    result?.primary_source || t("export.notRecorded"),
+    getClassificationSourceDetail({
+      source: result?.primary_source,
+      source_name: result?.primary_source_name,
+      report_name: result?.primary_report_name,
+    }) || t("export.notRecorded"),
     result?.primary_report_count || "-",
     result?.retrieved_at || t("export.notRecorded"),
     result?.cache_hit ? t("export.cacheHit") : t("export.cacheNotRecorded"),

@@ -401,6 +401,36 @@ describe('SearchAutocomplete', () => {
       expect(options[1].textContent).toContain('autocomplete.search');
     });
 
+    it('shows the alias itself when an alias match has no trusted name', async () => {
+      axios.get.mockResolvedValue({
+        data: {
+          results: [
+            { cas_number: '75-09-2', name_en: '', name_zh: '', alias: '二氯甲烷' },
+          ],
+          query: '二氯甲烷',
+        },
+      });
+
+      render(<SearchAutocomplete {...defaultProps} value="二氯甲烷" />);
+      fireEvent.focus(screen.getByTestId('single-cas-input'));
+      await act(async () => { jest.advanceTimersByTime(300); });
+
+      const [option] = screen.getAllByRole('option');
+      expect(option).toHaveTextContent('75-09-2');
+      expect(screen.getByTestId('suggestion-alias-75-09-2')).toHaveTextContent('二氯甲烷');
+      expect(option).toHaveTextContent('autocomplete.alias');
+    });
+
+    it('keeps the suggestion list inside the search column on narrow screens', () => {
+      render(<SearchAutocomplete {...defaultProps} value="ab" />);
+      // The search band centers its items on phones; without a full width the
+      // dropdown grows to its longest name and pushes the input off screen.
+      expect(screen.getByTestId('single-cas-input').parentElement).toHaveClass(
+        'w-full',
+        'min-w-0',
+      );
+    });
+
     it('deduplicates server results already in local suggestions', async () => {
       axios.get.mockResolvedValue({
         data: { results: serverResults, query: 'ol' },

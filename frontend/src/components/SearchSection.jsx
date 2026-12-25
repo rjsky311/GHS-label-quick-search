@@ -128,7 +128,7 @@ export default function SearchSection({
               </div>
               <p className="mt-2 text-xs text-[hsl(var(--notebook-muted-ink))]">
                 {t("search.inputHint")}{" "}
-                <kbd className="rounded border border-[hsl(var(--notebook-border)/0.82)] bg-[hsl(var(--notebook-surface-raised))] px-1.5 py-0.5 text-xs text-[hsl(var(--notebook-muted-ink))]">/</kbd>
+                <kbd className="hidden rounded border border-[hsl(var(--notebook-border)/0.82)] bg-[hsl(var(--notebook-surface-raised))] px-1.5 py-0.5 text-xs text-[hsl(var(--notebook-muted-ink))] sm:inline">/</kbd>
               </p>
             </div>
           </div>

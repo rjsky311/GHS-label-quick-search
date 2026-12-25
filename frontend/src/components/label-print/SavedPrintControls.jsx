@@ -10,6 +10,7 @@ export default function SavedPrintControls({
   printTemplates = [],
   templateOptions = [],
   visibleRecentPrints = [],
+  recentPrintLoadingId = null,
   currentLocale,
   formatPrintTimestamp,
   onLoadTemplate,
@@ -191,6 +192,7 @@ export default function SavedPrintControls({
           ) : (
             <div className="mt-3 grid gap-2">
               {visibleRecentPrints.map((job) => {
+                const isLoading = job.id === recentPrintLoadingId;
                 const firstItem = job.items?.[0];
                 const remaining = Math.max(
                   0,
@@ -239,16 +241,28 @@ export default function SavedPrintControls({
                           "A fresh lookup is required before this job can be reused.",
                         )}
                       </p>
+                      {job.mayBeIncomplete && (
+                        <p
+                          className="notebook-tone-warning mt-1 text-xs leading-4"
+                          data-testid="recent-print-may-be-incomplete"
+                        >
+                          {tx(
+                            "label.recentPrintMayBeIncomplete",
+                            "Older records kept at most {{count}} chemicals. If this job had more, the others are not here.",
+                            { count: job.items.length },
+                          )}
+                        </p>
+                      )}
                     </div>
                     <button
                       type="button"
                       onClick={() => onLoadRecentPrint?.(job)}
-                      className="rounded-md bg-[hsl(var(--notebook-action-soft)/0.62)] px-3 py-1.5 text-xs font-medium notebook-tone-action transition-colors hover:bg-[hsl(var(--notebook-action-soft))]"
+                      disabled={isLoading}
+                      className="shrink-0 rounded-md bg-[hsl(var(--notebook-action-soft)/0.62)] px-3 py-1.5 text-xs font-medium notebook-tone-action transition-colors hover:bg-[hsl(var(--notebook-action-soft))] disabled:cursor-wait disabled:opacity-60"
                     >
-                      {tx(
-                        "label.recentPrintRefreshLoad",
-                        "Refresh & load",
-                      )}
+                      {isLoading
+                        ? tx("label.recentPrintRefreshing", "Refreshing…")
+                        : tx("label.recentPrintRefreshLoad", "Refresh & load")}
                     </button>
                   </div>
                 );

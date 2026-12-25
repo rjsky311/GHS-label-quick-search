@@ -96,6 +96,8 @@ export function createMockGetEffective(overrides = {}) {
       signal_word_zh: result.signal_word_zh,
       source: result.primary_source,
       report_count: result.primary_report_count,
+      source_name: result.primary_source_name,
+      report_name: result.primary_report_name,
       isCustom: false,
       customIndex: 0,
       note: '',

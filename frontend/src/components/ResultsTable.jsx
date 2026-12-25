@@ -1,6 +1,7 @@
 import { Tag, FileSpreadsheet, FileText, Star, X, PenLine, Filter, ArrowUpDown, ArrowUp, ArrowDown, Search, ShieldCheck, LayoutGrid, Printer, ChevronDown, ChevronRight, ExternalLink, Info } from "@/components/icons";
 import { useTranslation } from "react-i18next";
 import GHSPictogramStrip from "@/components/GHSPictogramStrip";
+import StaleClassificationNotice from "@/components/StaleClassificationNotice";
 import SubstanceScopeNotes from "@/components/SubstanceScopeNotes";
 import { Button } from "@/components/ui/button";
 import { getPubChemSDSUrl } from "@/utils/sdsLinks";
@@ -18,6 +19,17 @@ import {
   getLocalizedPictogramName,
   getLocalizedSignalWord,
 } from "@/utils/ghsText";
+import {
+  describeHazardCodes,
+  diffGhsClassification,
+} from "@/utils/ghsClassificationDiff";
+import { listGhsClassifications } from "@/utils/selectedGhsClassification";
+import {
+  getClassificationPublisher,
+  getClassificationPublisherLabel,
+  getClassificationReportName,
+  getClassificationSourceDetail,
+} from "@/utils/classificationEvidence";
 
 const NOTEBOOK_SURFACE_TONE =
   "border-[hsl(var(--notebook-rule)/0.64)] bg-[hsl(var(--notebook-surface)/0.5)] notebook-tone-ink";
@@ -30,29 +42,17 @@ const NOTEBOOK_WARNING_TONE =
 const NOTEBOOK_DANGER_TONE =
   "border-[hsl(var(--notebook-danger)/0.45)] bg-[hsl(var(--notebook-danger-soft)/0.58)] notebook-tone-danger";
 
-const getSourceBadge = (source, t) => {
-  const sourceText = typeof source === "string" ? source.trim() : "";
-  if (!sourceText) return null;
-  const normalized = sourceText.toLowerCase();
-  if (normalized.includes("echa")) {
-    return {
-      key: "echa",
-      label: t("results.sourceEcha"),
-      className: NOTEBOOK_ACTION_TONE,
-    };
+const getSourceBadge = (classification, t) => {
+  const publisher = getClassificationPublisher(classification);
+  if (publisher.key === "unknown") return null;
+  const label = getClassificationPublisherLabel(classification, t);
+  if (publisher.key === "echa") {
+    return { key: "echa", label, className: NOTEBOOK_ACTION_TONE };
   }
-  if (normalized.includes("pubchem")) {
-    return {
-      key: "pubchem",
-      label: t("results.sourcePubChem"),
-      className: NOTEBOOK_READY_TONE,
-    };
+  if (publisher.key === "pubchem") {
+    return { key: "pubchem", label, className: NOTEBOOK_READY_TONE };
   }
-  return {
-    key: "other",
-    label: t("results.sourceOther"),
-    className: NOTEBOOK_SURFACE_TONE,
-  };
+  return { key: "other", label, className: NOTEBOOK_SURFACE_TONE };
 };
 
 const getDataQualityIssueClassName = (severity) => {
@@ -83,6 +83,7 @@ const getReviewNextActionLabel = (type, t) => {
     "no-ghs-data": t("results.reviewActionReportNoGhs"),
     "ghs-text-no-pictograms": t("results.reviewActionReviewPictograms"),
     "source-conflict": t("results.reviewActionReviewSourceConflict"),
+    "stale-classification-choice": t("results.reviewActionReconfirmGhs"),
     "multiple-classifications": t("results.reviewActionConfirmMultipleGhs"),
     "missing-chinese-name": t("results.reviewActionReportChineseName"),
   };
@@ -564,6 +565,12 @@ export default function ResultsTable({
   const renderReviewGuidance = (issues, testIdKey, result) => {
     const primaryIssue = getPrimaryReviewIssue(issues);
     if (!primaryIssue) return null;
+    // The row's own notice already gives the reason and the next step.
+    if (
+      primaryIssue.type === DATA_QUALITY_ISSUE_TYPES.STALE_CLASSIFICATION_CHOICE
+    ) {
+      return null;
+    }
     const label = getDataQualityIssueLabel(primaryIssue.type, t);
     const nextAction = getReviewNextActionLabel(primaryIssue.type, t);
 
@@ -595,6 +602,8 @@ export default function ResultsTable({
 
   const renderClassificationState = (result, effective, testIdKey) => {
     if (!hasMultipleClassifications(result)) return null;
+    // Neither confirmed nor suggested by the system; the row's notice says so.
+    if (effective?.staleSelection && effective.isCustom) return null;
     const confirmed = hasManualClassificationSelection(result, effective);
 
     return (
@@ -1209,12 +1218,16 @@ export default function ResultsTable({
                   {result.found ? (
                     (() => {
                       const displayNames = getLocalizedNames(result, displayLocale);
-                      const effectiveForSource = effectiveForRow;
-                      const effectiveSource =
-                        effectiveForSource?.source || result.primary_source;
+                      // The chosen classification's own provenance: a
+                      // NITE report set as main must not show ECHA's.
+                      const effectiveForSource =
+                        effectiveForRow || listGhsClassifications(result)[0];
+                      const effectiveSourceBadge = getSourceBadge(
+                        effectiveForSource,
+                        t,
+                      );
                       const effectiveReportCount =
-                        effectiveForSource?.report_count ||
-                        result.primary_report_count;
+                        effectiveForSource?.report_count;
                       return (
                         <div className="notebook-result-identity">
                           <div className="notebook-result-name notebook-tone-ink break-words text-base leading-6">
@@ -1234,25 +1247,21 @@ export default function ResultsTable({
                               Full provenance (timestamp, full source text) lives
                               in the detail modal to keep the results table
                               readable when many rows are shown. */}
-                          {(effectiveSource ||
+                          {(effectiveSourceBadge ||
                             effectiveReportCount ||
                             result.cache_hit) && (
                             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
-                              {(() => {
-                                const sourceBadge = getSourceBadge(
-                                  effectiveSource,
-                                  t,
-                                );
-                                return sourceBadge ? (
-                                  <span
-                                    className={`notebook-status-chip inline-flex items-center rounded px-1.5 py-0.5 ${sourceBadge.className}`}
-                                    title={effectiveSource}
-                                    data-testid={`source-badge-${sourceBadge.key}-${result.cas_number}`}
-                                  >
-                                    {sourceBadge.label}
-                                  </span>
-                                ) : null;
-                              })()}
+                              {effectiveSourceBadge && (
+                                <span
+                                  className={`notebook-status-chip inline-flex items-center rounded px-1.5 py-0.5 ${effectiveSourceBadge.className}`}
+                                  title={getClassificationSourceDetail(
+                                    effectiveForSource,
+                                  )}
+                                  data-testid={`source-badge-${effectiveSourceBadge.key}-${result.cas_number}`}
+                                >
+                                  {effectiveSourceBadge.label}
+                                </span>
+                              )}
                               {effectiveReportCount && (
                                 <span
                                   className="notebook-status-chip inline-flex items-center rounded px-1.5 py-0.5 notebook-tone-muted"
@@ -1288,6 +1297,27 @@ export default function ResultsTable({
                           )}
                           {renderDataQualityIssues(dataQualityIssues, rowKey, result)}
                           {renderClassificationState(result, effectiveForRow, rowKey)}
+                          {effectiveForRow?.staleSelection && (
+                            <div className="mt-2">
+                              <StaleClassificationNotice
+                                effective={effectiveForRow}
+                                hasAlternatives={
+                                  listGhsClassifications(result).length > 1
+                                }
+                                onConfirm={() =>
+                                  onSetCustomClassification(
+                                    result.cas_number,
+                                    effectiveForRow.customIndex,
+                                    effectiveForRow.staleNote || "",
+                                    listGhsClassifications(result)[
+                                      effectiveForRow.customIndex
+                                    ],
+                                  )
+                                }
+                                testId={`stale-classification-${rowKey}`}
+                              />
+                            </div>
+                          )}
                           {renderReviewGuidance(dataQualityIssues, rowKey, result)}
                         </div>
                       );
@@ -1347,15 +1377,8 @@ export default function ResultsTable({
                       <div className="notebook-hazard-board space-y-2">
                         {(() => {
                           const effective = effectiveForRow;
-                          const allClassifications = [
-                            {
-                              pictograms: result.ghs_pictograms || [],
-                              hazard_statements: result.hazard_statements || [],
-                              signal_word: result.signal_word,
-                              signal_word_zh: result.signal_word_zh,
-                            },
-                            ...(result.other_classifications || [])
-                          ];
+                          const allClassifications =
+                            listGhsClassifications(result);
 
                         return (
                           <>
@@ -1366,11 +1389,17 @@ export default function ResultsTable({
                               <GHSPictogramStrip
                                 pictograms={effective.pictograms || []}
                                 size="md"
-                                variant={effective.isCustom ? "custom" : "primary"}
+                                variant={
+                                  effective.isCustom && !effective.staleSelection
+                                    ? "custom"
+                                    : "primary"
+                                }
                                 markerTitle={
-                                  effective.isCustom
-                                    ? t("results.customMarker")
-                                    : t("results.defaultMarker")
+                                  !effective.isCustom
+                                    ? t("results.defaultMarker")
+                                    : effective.staleSelection
+                                      ? t("dataQuality.issue.staleClassificationChoice")
+                                      : t("results.customMarker")
                                 }
                                 getName={(pic) =>
                                   getLocalizedPictogramName(pic, displayLocale)
@@ -1386,7 +1415,8 @@ export default function ResultsTable({
                                 </button>
                               )}
                             </div>
-                            {effective.note && (
+                            {/* While unconfirmed, the notice shows the note instead. */}
+                            {effective.note && !effective.staleSelection && (
                               <div className="flex items-center gap-1 text-xs notebook-tone-action"><PenLine className="h-3 w-3" /> {effective.note}</div>
                             )}
 
@@ -1413,6 +1443,12 @@ export default function ResultsTable({
                                     className="mt-2 max-h-72 space-y-2 overflow-y-auto rounded-md border border-[hsl(var(--notebook-rule)/0.72)] bg-[hsl(var(--notebook-surface)/0.48)] p-2"
                                     data-testid={`other-classifications-${result.cas_number}`}
                                   >
+                                    <p
+                                      className="px-0.5 text-[11px] leading-4 notebook-tone-muted"
+                                      data-testid={`other-classifications-hint-${result.cas_number}`}
+                                    >
+                                      {t("results.otherClassificationsCompareHint")}
+                                    </p>
                                     {allClassifications.map((cls, clsIdx) => {
                                       const isSelected = effective.customIndex === clsIdx;
                                       if (isSelected) return null;
@@ -1422,6 +1458,15 @@ export default function ResultsTable({
                                           : t("results.alternateClassification", {
                                               index: clsIdx + 1,
                                             });
+                                      const classificationDiff =
+                                        diffGhsClassification(effective, cls);
+                                      const optionSourceBadge = getSourceBadge(
+                                        cls,
+                                        t,
+                                      );
+                                      const optionReportName =
+                                        getClassificationReportName(cls);
+                                      const diffTestId = `${result.cas_number}-${clsIdx}`;
 
                                       return (
                                         <div
@@ -1461,9 +1506,79 @@ export default function ResultsTable({
                                               }
                                               showCodes
                                             />
+                                            <div
+                                              className="mt-1.5 space-y-0.5 text-[11px] leading-4 notebook-tone-muted"
+                                              data-testid={`other-classification-diff-${diffTestId}`}
+                                            >
+                                              {classificationDiff.sameHazardCodes ? (
+                                                <p>{t("results.classificationDiffSameHazards")}</p>
+                                              ) : (
+                                                <>
+                                                  {classificationDiff.addedHazardCodes.length > 0 && (
+                                                    <p
+                                                      className="break-words"
+                                                      title={describeHazardCodes(
+                                                        classificationDiff.addedHazardCodes,
+                                                        [cls],
+                                                        displayLocale,
+                                                      )}
+                                                      data-testid={`other-classification-diff-added-${diffTestId}`}
+                                                    >
+                                                      {t("results.classificationDiffAdded", {
+                                                        codes: classificationDiff.addedHazardCodes.join(", "),
+                                                      })}
+                                                    </p>
+                                                  )}
+                                                  {classificationDiff.removedHazardCodes.length > 0 && (
+                                                    <p
+                                                      className="break-words"
+                                                      title={describeHazardCodes(
+                                                        classificationDiff.removedHazardCodes,
+                                                        [effective],
+                                                        displayLocale,
+                                                      )}
+                                                      data-testid={`other-classification-diff-removed-${diffTestId}`}
+                                                    >
+                                                      {t("results.classificationDiffRemoved", {
+                                                        codes: classificationDiff.removedHazardCodes.join(", "),
+                                                      })}
+                                                    </p>
+                                                  )}
+                                                </>
+                                              )}
+                                              {optionSourceBadge && (
+                                                <p data-testid={`other-classification-source-${diffTestId}`}>
+                                                  {optionSourceBadge.label}
+                                                  {cls.report_count
+                                                    ? ` · ${t("results.reportCountBadge", {
+                                                        count: cls.report_count,
+                                                      })}`
+                                                    : ""}
+                                                </p>
+                                              )}
+                                              {optionReportName && (
+                                                <p
+                                                  className="break-words"
+                                                  data-testid={`other-classification-report-name-${diffTestId}`}
+                                                >
+                                                  {t("results.reportName", {
+                                                    name: optionReportName,
+                                                  })}
+                                                </p>
+                                              )}
+                                            </div>
                                           </div>
                                           <button
-                                            onClick={() => onSetCustomClassification(result.cas_number, clsIdx)}
+                                            onClick={() =>
+                                              // Save what was chosen, not only its
+                                              // position: the list can reorder.
+                                              onSetCustomClassification(
+                                                result.cas_number,
+                                                clsIdx,
+                                                effective.staleNote || "",
+                                                cls,
+                                              )
+                                            }
                                             className="shrink-0 rounded-md border border-[hsl(var(--notebook-action-border)/0.42)] bg-[hsl(var(--notebook-action-soft)/0.62)] px-2.5 py-1.5 text-xs font-medium notebook-tone-action transition-colors hover:border-[hsl(var(--notebook-action-border)/0.62)] hover:bg-[hsl(var(--notebook-action-soft))]"
                                             title={t("detail.setAsMain")}
                                           >

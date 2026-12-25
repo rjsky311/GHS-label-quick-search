@@ -3,6 +3,7 @@ export const DATA_QUALITY_ISSUE_TYPES = Object.freeze({
   NO_GHS_DATA: "no-ghs-data",
   GHS_TEXT_NO_PICTOGRAMS: "ghs-text-no-pictograms",
   SOURCE_CONFLICT: "source-conflict",
+  STALE_CLASSIFICATION_CHOICE: "stale-classification-choice",
   MULTIPLE_CLASSIFICATIONS: "multiple-classifications",
   MISSING_CHINESE_NAME: "missing-chinese-name",
   UNRESOLVED_SEARCH: "unresolved-search",
@@ -24,6 +25,10 @@ export const DATA_QUALITY_DISPLAY_LABELS = Object.freeze({
   [DATA_QUALITY_ISSUE_TYPES.SOURCE_CONFLICT]: {
     key: "dataQuality.issue.sourceConflict",
     defaultValue: "Source conflict",
+  },
+  [DATA_QUALITY_ISSUE_TYPES.STALE_CLASSIFICATION_CHOICE]: {
+    key: "dataQuality.issue.staleClassificationChoice",
+    defaultValue: "Classification choice needs confirming again",
   },
   [DATA_QUALITY_ISSUE_TYPES.MULTIPLE_CLASSIFICATIONS]: {
     key: "dataQuality.issue.multipleClassifications",
@@ -57,6 +62,7 @@ export const DATA_QUALITY_REVIEW_ISSUE_ORDER = Object.freeze([
   DATA_QUALITY_ISSUE_TYPES.NO_GHS_DATA,
   DATA_QUALITY_ISSUE_TYPES.GHS_TEXT_NO_PICTOGRAMS,
   DATA_QUALITY_ISSUE_TYPES.SOURCE_CONFLICT,
+  DATA_QUALITY_ISSUE_TYPES.STALE_CLASSIFICATION_CHOICE,
   DATA_QUALITY_ISSUE_TYPES.MULTIPLE_CLASSIFICATIONS,
   DATA_QUALITY_ISSUE_TYPES.MISSING_CHINESE_NAME,
 ]);

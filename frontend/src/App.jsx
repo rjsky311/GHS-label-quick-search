@@ -32,6 +32,7 @@ import {
 } from "@/constants/ghs";
 import { resolveEffectiveChemicalForPrint } from "@/utils/printContentModel";
 import { rehydrateHistoricalPrintItems } from "@/utils/printStorage";
+import { dropPrintHistorySelections } from "@/utils/printHistorySelection";
 import { hasGhsData } from "@/utils/ghsAvailability";
 import { getDataQualityIssues } from "@/utils/dataQuality";
 import {
@@ -42,6 +43,7 @@ import {
   buildPreparedSolutionItem,
   buildPresetRecord,
   buildRecentRecord,
+  isPreparedSolutionItem,
 } from "@/utils/preparedSolution";
 import { getSolventLookupQuery } from "@/utils/preparedSolventHazards";
 import {
@@ -175,6 +177,8 @@ function App() {
     reviewIssueType: "",
   });
   const [preparedReprintingId, setPreparedReprintingId] = useState(null);
+  // CAS of the favorite being looked up before its detail view opens.
+  const [favoriteDetailLoadingCas, setFavoriteDetailLoadingCas] = useState("");
   const [dataCorrectionContext, setDataCorrectionContext] = useState(null);
   const [printBlockedInfo, setPrintBlockedInfo] = useState(null);
 
@@ -196,11 +200,13 @@ function App() {
   const singleSearchAbortRef = useRef(null);
   const batchSearchRequestRef = useRef(0);
   const batchSearchAbortRef = useRef(null);
+  // Printing a favorite and opening its detail view share one lookup.
   const favoritePrintRequestRef = useRef(0);
   const favoritePrintAbortRef = useRef(null);
   const favoritePrintCasRef = useRef("");
   const recentPrintRequestRef = useRef(0);
   const recentPrintAbortRef = useRef(null);
+  const [recentPrintLoadingId, setRecentPrintLoadingId] = useState(null);
   const preparedReprintRequestRef = useRef(0);
   const preparedReprintAbortRef = useRef(null);
   const batchProgressClearTimeoutRef = useRef(null);
@@ -241,9 +247,11 @@ function App() {
     favoritePrintAbortRef.current = null;
     favoritePrintRequestRef.current += 1;
     favoritePrintCasRef.current = "";
+    setFavoriteDetailLoadingCas("");
     recentPrintAbortRef.current?.abort?.();
     recentPrintAbortRef.current = null;
     recentPrintRequestRef.current += 1;
+    setRecentPrintLoadingId(null);
   }, []);
 
   const invalidatePreparedReprintLookup = useCallback(() => {
@@ -344,12 +352,14 @@ function App() {
     deleteTemplate,
     loadTemplate,
     labProfile,
+    isReprintLabProfile,
     setLabProfile,
     clearLabProfile,
     recentPrints,
     addRecentPrint,
     clearRecentPrints,
     loadRecentPrint,
+    endReprint,
   } = usePrintWorkspace(pilotAdminKey);
   // Tier 2 PR-2A: recent prepared-solution workflow inputs. localStorage-
   // only, parent-scoped on read inside PrepareSolutionModal. Carries
@@ -555,6 +565,7 @@ function App() {
     setPreparedFlowActive(false);
     setPrintBlockedInfo(null);
     setLabelQuantities({});
+    endReprint();
 
     if (typeof window !== "undefined") {
       window.history.replaceState({}, "", window.location.pathname || "/");
@@ -562,7 +573,7 @@ function App() {
         window.scrollTo({ top: 0, behavior: "smooth" });
       });
     }
-  }, [closeSidebar, replaceResultsView, setLabelQuantities]);
+  }, [closeSidebar, endReprint, replaceResultsView, setLabelQuantities]);
 
   const logUnresolvedSearch = useCallback(
     (query, queryType, result, meta = {}) => {
@@ -850,27 +861,21 @@ function App() {
     t,
   ]);
 
-  const handleViewDetailFromFavorites = useCallback((item) => {
-    setSelectedResult(item);
-    closeSidebar();
-  }, [closeSidebar]);
-
   const handleViewDetailFromResults = useCallback((item) => {
     invalidateFavoritePrintLookup();
     setSelectedResult(item);
   }, [invalidateFavoritePrintLookup]);
 
-  const handlePrintLabelFromFavorites = useCallback(async (item) => {
+  // A stored favorite is a partial copy of an old lookup (no P-codes, no
+  // source), so it is only a pointer: look it up again before showing or
+  // printing it. Resolves to null when there is nothing to act on, because
+  // the lookup failed (already reported) or a newer action replaced it.
+  const refreshFavorite = useCallback(async (item, { failedMessage, onStart }) => {
     const casNumber = typeof item?.cas_number === "string" ? item.cas_number.trim() : "";
     invalidateFavoritePrintLookup();
     if (!casNumber) {
-      toast.error(
-        t("label.favoritePrintLookupFailed", {
-          defaultValue:
-            "Could not refresh this favorite before printing. Search it again, then print from the fresh result.",
-        }),
-      );
-      return;
+      toast.error(failedMessage);
+      return null;
     }
 
     const controller = new AbortController();
@@ -878,6 +883,7 @@ function App() {
     favoritePrintRequestRef.current = requestId;
     favoritePrintCasRef.current = casNumber;
     favoritePrintAbortRef.current = controller;
+    onStart?.(item.cas_number);
 
     setError("");
     try {
@@ -889,41 +895,66 @@ function App() {
         favoritePrintRequestRef.current !== requestId ||
         favoritePrintCasRef.current !== casNumber
       ) {
-        return;
+        return null;
       }
-      const refreshedItem = response.data;
-      const refreshedEffective = getEffectiveClassification(refreshedItem);
-      if (!refreshedItem?.found || !hasGhsData(refreshedEffective)) {
-        toast.error(t("label.noPrintableHazardData"));
-        return;
+      // PubChem did not answer. That is a failed lookup, not "no hazard data".
+      if (!response.data || response.data.upstream_error) {
+        toast.error(failedMessage);
+        return null;
       }
-      setSelectedForLabel([refreshedItem]);
-      closeSidebar();
-      setShowLabelModal(true);
+      return response.data;
     } catch (error) {
-      if (isCanceledRequest(error)) return;
+      if (isCanceledRequest(error)) return null;
       if (
         favoritePrintRequestRef.current !== requestId ||
         favoritePrintCasRef.current !== casNumber
       ) {
-        return;
+        return null;
       }
-      toast.error(
-        t("label.favoritePrintLookupFailed", {
-          defaultValue:
-            "Could not refresh this favorite before printing. Search it again, then print from the fresh result.",
-        }),
-      );
+      toast.error(failedMessage);
+      return null;
     } finally {
       if (favoritePrintRequestRef.current === requestId) {
         favoritePrintAbortRef.current = null;
+        setFavoriteDetailLoadingCas("");
       }
     }
+  }, [invalidateFavoritePrintLookup, isCanceledRequest]);
+
+  const handleViewDetailFromFavorites = useCallback(async (item) => {
+    const refreshedItem = await refreshFavorite(item, {
+      failedMessage: t("favorites.detailLookupFailed"),
+      onStart: setFavoriteDetailLoadingCas,
+    });
+    if (!refreshedItem) return;
+    if (!refreshedItem.found) {
+      toast.error(t("favorites.detailNotFound"));
+      return;
+    }
+    setSelectedResult(refreshedItem);
+    closeSidebar();
+  }, [closeSidebar, refreshFavorite, t]);
+
+  const handlePrintLabelFromFavorites = useCallback(async (item) => {
+    const refreshedItem = await refreshFavorite(item, {
+      failedMessage: t("label.favoritePrintLookupFailed", {
+        defaultValue:
+          "Could not refresh this favorite before printing. Search it again, then print from the fresh result.",
+      }),
+    });
+    if (!refreshedItem) return;
+    const refreshedEffective = getEffectiveClassification(refreshedItem);
+    if (!refreshedItem.found || !hasGhsData(refreshedEffective)) {
+      toast.error(t("label.noPrintableHazardData"));
+      return;
+    }
+    setSelectedForLabel([refreshedItem]);
+    closeSidebar();
+    setShowLabelModal(true);
   }, [
     closeSidebar,
     getEffectiveClassification,
-    invalidateFavoritePrintLookup,
-    isCanceledRequest,
+    refreshFavorite,
     setSelectedForLabel,
     t,
   ]);
@@ -1200,19 +1231,39 @@ function App() {
       const requestId = recentPrintRequestRef.current + 1;
       recentPrintRequestRef.current = requestId;
       recentPrintAbortRef.current = controller;
+      setRecentPrintLoadingId(record.id);
       setPrintBlockedInfo(null);
       try {
-        const response = await axios.post(
-          `${API}/search`,
-          { cas_numbers: [...casNumbers, ...solventCasNumbers] },
-          { signal: controller.signal },
-        );
-        if (recentPrintRequestRef.current !== requestId) return;
+        // In the same chunks as a batch search: a job can hold a full batch.
+        const lookupCasNumbers = [...casNumbers, ...solventCasNumbers];
+        const currentResults = [];
+        for (
+          let start = 0;
+          start < lookupCasNumbers.length;
+          start += BATCH_SEARCH_CHUNK_SIZE
+        ) {
+          const response = await axios.post(
+            `${API}/search`,
+            {
+              cas_numbers: lookupCasNumbers.slice(
+                start,
+                start + BATCH_SEARCH_CHUNK_SIZE,
+              ),
+            },
+            { signal: controller.signal },
+          );
+          if (recentPrintRequestRef.current !== requestId) return;
+          if (Array.isArray(response.data)) currentResults.push(...response.data);
+        }
 
-        const refreshed = rehydrateHistoricalPrintItems(
-          record,
-          Array.isArray(response.data) ? response.data : [],
-        );
+        const refreshed = rehydrateHistoricalPrintItems(record, currentResults);
+        if (
+          refreshed.issues.length > 0 &&
+          currentResults.some((result) => result?.upstream_error)
+        ) {
+          toast.error(t("label.recentPrintLookupFailed"));
+          return;
+        }
         if (refreshed.issues.length > 0 || refreshed.items.length === 0) {
           toast.error(
             t("label.recentPrintRefreshFailed", {
@@ -1223,29 +1274,20 @@ function App() {
           return;
         }
 
-        refreshed.classificationSelections.forEach((selection) => {
-          setCustomClassification(
-            selection.casNumber,
-            selection.selectedIndex,
-            selection.note,
-            selection.classification,
-          );
-        });
         loadRecentPrint(record);
         setSelectedForLabel(refreshed.items);
+        // A prepared solution is as short-lived here as when it was prepared:
+        // closing the panel clears it, and its quantity, from the selection.
+        setPreparedFlowActive(refreshed.items.some(isPreparedSolutionItem));
         setShowLabelModal(true);
       } catch (error) {
         if (isCanceledRequest(error)) return;
         if (recentPrintRequestRef.current !== requestId) return;
-        toast.error(
-          t("label.recentPrintRefreshFailed", {
-            defaultValue:
-              "Could not refresh this historical print job. Search the chemicals again before printing.",
-          }),
-        );
+        toast.error(t("label.recentPrintLookupFailed"));
       } finally {
         if (recentPrintRequestRef.current === requestId) {
           recentPrintAbortRef.current = null;
+          setRecentPrintLoadingId(null);
         }
       }
     },
@@ -1253,7 +1295,6 @@ function App() {
       invalidateFavoritePrintLookup,
       isCanceledRequest,
       loadRecentPrint,
-      setCustomClassification,
       setSelectedForLabel,
       t,
     ],
@@ -1444,14 +1485,28 @@ function App() {
   // Decision locked in plan v2: "prepared flow is one-shot ephemeral".
   // We do NOT attempt to restore a previous selection snapshot.
   const handleCloseLabelModal = useCallback(() => {
+    // Drop a print-history lookup still in flight, so it cannot reopen the
+    // panel or change the selection behind it.
+    invalidateFavoritePrintLookup();
     setShowLabelModal(false);
     setPrintBlockedInfo(null);
+    endReprint();
     if (preparedFlowActive) {
       setSelectedForLabel([]);
       setLabelQuantities({});
       setPreparedFlowActive(false);
+      return;
     }
-  }, [preparedFlowActive, setSelectedForLabel, setLabelQuantities]);
+    // A reprint ends with the panel. The chemicals stay selected and go back
+    // to the choices saved for them, like the lab details and label fields.
+    setSelectedForLabel(dropPrintHistorySelections);
+  }, [
+    endReprint,
+    invalidateFavoritePrintLookup,
+    preparedFlowActive,
+    setSelectedForLabel,
+    setLabelQuantities,
+  ]);
 
   const handleClearFavorites = useCallback(() => {
     invalidateFavoritePrintLookup();
@@ -1565,6 +1620,7 @@ function App() {
               onClearFavorites={handleClearFavorites}
               onToggleFavorite={handleToggleFavoriteFromFavorites}
               onViewDetail={handleViewDetailFromFavorites}
+              detailLoadingCas={favoriteDetailLoadingCas}
               onPrintLabel={handlePrintLabelFromFavorites}
             />
           )}
@@ -1759,6 +1815,7 @@ function App() {
             customLabelFields={customLabelFields}
             onCustomLabelFieldsChange={setCustomLabelFields}
             labProfile={labProfile}
+            isReprintLabProfile={isReprintLabProfile}
             onLabProfileChange={setLabProfile}
             onClearLabProfile={clearLabProfile}
             labelQuantities={labelQuantities}
@@ -1771,6 +1828,7 @@ function App() {
             onLoadTemplate={loadTemplate}
             onDeleteTemplate={deleteTemplate}
             recentPrints={recentPrints}
+            recentPrintLoadingId={recentPrintLoadingId}
             onLoadRecentPrint={handleLoadRecentPrint}
             onClearRecentPrints={clearRecentPrints}
             printBlockedInfo={printBlockedInfo}

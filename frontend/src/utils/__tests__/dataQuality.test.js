@@ -57,6 +57,7 @@ describe("data quality issue helpers", () => {
       DATA_QUALITY_ISSUE_TYPES.NO_GHS_DATA,
       DATA_QUALITY_ISSUE_TYPES.GHS_TEXT_NO_PICTOGRAMS,
       DATA_QUALITY_ISSUE_TYPES.SOURCE_CONFLICT,
+      DATA_QUALITY_ISSUE_TYPES.STALE_CLASSIFICATION_CHOICE,
       DATA_QUALITY_ISSUE_TYPES.MULTIPLE_CLASSIFICATIONS,
       DATA_QUALITY_ISSUE_TYPES.MISSING_CHINESE_NAME,
     ]);
@@ -279,6 +280,32 @@ describe("data quality issue helpers", () => {
     expect(issues.map((issue) => issue.type)).toContain(
       DATA_QUALITY_ISSUE_TYPES.MULTIPLE_CLASSIFICATIONS,
     );
+  });
+
+  it("sends a saved choice that no longer matches back to review", () => {
+    const single = { ...baseChemical, name_zh: "烯丙醇" };
+    const multiple = {
+      ...single,
+      has_multiple_classifications: true,
+      other_classifications: [{ pictograms: [], hazard_statements: [] }],
+    };
+    const stale = {
+      pictograms: baseChemical.ghs_pictograms,
+      hazard_statements: baseChemical.hazard_statements,
+      isCustom: false,
+      staleSelection: true,
+    };
+    const issueTypes = (result) =>
+      getDataQualityIssues(result, stale).map((issue) => issue.type);
+
+    // Also when PubChem now lists one classification and nothing else asks.
+    expect(issueTypes(single)).toEqual([
+      DATA_QUALITY_ISSUE_TYPES.STALE_CLASSIFICATION_CHOICE,
+    ]);
+    expect(issueTypes(multiple)).toEqual([
+      DATA_QUALITY_ISSUE_TYPES.STALE_CLASSIFICATION_CHOICE,
+      DATA_QUALITY_ISSUE_TYPES.MULTIPLE_CLASSIFICATIONS,
+    ]);
   });
 
   it("does not keep multiple classifications in review after a manual primary selection", () => {

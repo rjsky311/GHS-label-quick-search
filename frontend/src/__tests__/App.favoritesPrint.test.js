@@ -460,6 +460,25 @@ describe("App favorites print rehydration", () => {
     expect(screen.queryByTestId("mock-label-print-modal")).not.toBeInTheDocument();
   });
 
+  it("reports a failed lookup, not missing hazard data, when PubChem does not answer", async () => {
+    axios.get.mockResolvedValueOnce({
+      data: { ...refreshedNotFoundResult, upstream_error: true },
+    });
+
+    render(<App />);
+
+    fireEvent.click(screen.getByTestId("favorites-toggle-btn"));
+    fireEvent.click(await screen.findByTestId("favorite-print-64-17-5"));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "label.favoritePrintLookupFailed",
+      ),
+    );
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("mock-label-print-modal")).not.toBeInTheDocument();
+  });
+
   it("does not open the print modal when refreshed favorite has no printable GHS data", async () => {
     axios.get.mockResolvedValueOnce({ data: refreshedNoPrintableGhsResult });
 

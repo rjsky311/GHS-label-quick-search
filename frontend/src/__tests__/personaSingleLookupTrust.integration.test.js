@@ -225,6 +225,61 @@ describe("persona gate: general single lookup trust", () => {
     expect(screen.getByTestId("result-row-0")).toBeInTheDocument();
   });
 
+  it("asks again when a classification saved on an earlier visit no longer matches PubChem", async () => {
+    const cas = singleLookupTrustResult.cas_number;
+    // As an earlier release stored it, when PubChem still listed the
+    // alternate as H351 (Warning) instead of today's H350 (Danger).
+    window.localStorage.setItem(
+      "ghs_custom_settings",
+      JSON.stringify({
+        [cas]: {
+          selectedIndex: 1,
+          note: "Supplier SDS 2025",
+          classificationFingerprint:
+            'ghs-classification.v1:{"source":"pubchem lcss alternate","pictograms":["GHS08"],"signalWord":"warning","hazardCodes":["H351"],"precautionCodes":[]}',
+          updatedAt: "2026-05-01T08:00:00Z",
+        },
+      }),
+    );
+    const openPrintPanel = async () => {
+      await act(async () => {
+        fireEvent.click(screen.getByTestId("print-label-btn"));
+      });
+      await screen.findByTestId("label-modal-panel");
+    };
+
+    render(<App />);
+    await runSingleSearch(singleLookupTrustResult);
+
+    expect(screen.getByTestId(`stale-classification-${cas}`)).toBeInTheDocument();
+    await openPrintPanel();
+    expect(
+      screen.getByTestId("print-stale-classification-warning"),
+    ).toHaveTextContent(cas);
+    expect(screen.getByTestId("print-multiple-ghs-warning")).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "label.cancel" }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId(`stale-classification-${cas}-confirm`));
+    });
+    expect(
+      screen.queryByTestId(`stale-classification-${cas}`),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId(`classification-state-${cas}`)).toHaveTextContent(
+      "results.classificationStateUserConfirmed",
+    );
+
+    await openPrintPanel();
+    expect(
+      screen.queryByTestId("print-stale-classification-warning"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("print-multiple-ghs-warning"),
+    ).not.toBeInTheDocument();
+  });
+
   it("does not carry the review prompt's filter into the next single search", async () => {
     render(<App />);
     await runSingleSearch(singleLookupTrustResult);

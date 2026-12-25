@@ -148,6 +148,45 @@ describe('FavoritesSidebar', () => {
     expect(onViewDetail).toHaveBeenCalledWith(fav);
   });
 
+  it('marks only the favorite being looked up as loading', () => {
+    const onViewDetail = jest.fn();
+    render(
+      <FavoritesSidebar
+        {...defaultProps}
+        favorites={[makeFav(), makeFav({ cas_number: '67-56-1', name_en: 'Methanol' })]}
+        onViewDetail={onViewDetail}
+        detailLoadingCas="64-17-5"
+      />
+    );
+
+    const loading = screen.getByTestId('favorite-detail-btn-64-17-5');
+    expect(loading).toHaveTextContent('favorites.detailLoading');
+    expect(loading).toBeDisabled();
+    fireEvent.click(loading);
+    expect(onViewDetail).not.toHaveBeenCalled();
+
+    const other = screen.getByTestId('favorite-detail-btn-67-56-1');
+    expect(other).toHaveTextContent('favorites.detail');
+    expect(other).toBeEnabled();
+  });
+
+  it('disables detail for favorites without a usable CAS number', () => {
+    const onViewDetail = jest.fn();
+    render(
+      <FavoritesSidebar
+        {...defaultProps}
+        favorites={[makeFav({ cas_number: '' })]}
+        onViewDetail={onViewDetail}
+      />
+    );
+
+    const detailButton = screen.getByText('favorites.detail');
+    expect(detailButton).toBeDisabled();
+    expect(detailButton).toHaveAttribute('title', 'favorites.detailMissingCas');
+    fireEvent.click(detailButton);
+    expect(onViewDetail).not.toHaveBeenCalled();
+  });
+
   it('print button invokes onPrintLabel with the item', () => {
     const onPrintLabel = jest.fn();
     const fav = makeFav();

@@ -1,4 +1,29 @@
+import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "@/components/icons";
+
+const parsePxHeight = (value) => {
+  if (typeof value === "number") return value;
+  const match = /^(\d+(?:\.\d+)?)px$/.exec(String(value || "").trim());
+  return match ? Number(match[1]) : null;
+};
+
+// Fit view promises the whole label. On a phone the preview frame can be
+// narrower than the label preview document (a 62 mm QR label is laid out
+// about 470px wide), so the right side used to be cut off. Render the frame
+// at the document's natural width and scale it down to the space available.
+// Inspect view keeps actual size and scrolls inside the frame instead.
+export const getFitPreviewScale = ({
+  previewZoomMode,
+  naturalWidthPx,
+  availableWidthPx,
+}) => {
+  const natural = Number(naturalWidthPx);
+  const available = Number(availableWidthPx);
+  if (previewZoomMode !== "fit") return 1;
+  if (!Number.isFinite(natural) || natural <= 0) return 1;
+  if (!Number.isFinite(available) || available <= 0) return 1;
+  return available < natural ? available / natural : 1;
+};
 
 export default function LabelPreviewSection({
   activePreviewPageIndex,
@@ -16,6 +41,36 @@ export default function LabelPreviewSection({
   tx,
   updatePreviewPageIndex,
 }) {
+  // The box only exists once a preview bundle is ready, so measure it from a
+  // callback ref instead of a mount-only effect.
+  const [previewBox, setPreviewBox] = useState(null);
+  const [previewBoxWidth, setPreviewBoxWidth] = useState(0);
+
+  useEffect(() => {
+    if (!previewBox) return undefined;
+    const update = () => setPreviewBoxWidth(previewBox.clientWidth);
+    update();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(update);
+    observer.observe(previewBox);
+    return () => observer.disconnect();
+  }, [previewBox]);
+
+  // The frame has a 1px border on each side; keep the document's own width
+  // inside it so the preview document lays out as it does on a wide screen.
+  const naturalFrameWidthPx =
+    Number(labelPreviewBundle?.previewMetrics?.frameWidthPx) + 2;
+  const frameHeightPx = parsePxHeight(labelFragmentPreviewHeight);
+  const fitScale =
+    frameHeightPx === null
+      ? 1
+      : getFitPreviewScale({
+          previewZoomMode,
+          naturalWidthPx: naturalFrameWidthPx,
+          availableWidthPx: previewBoxWidth,
+        });
+  const isScaledToFit = fitScale < 1;
+
   const previewZoomOptions = [
     {
       value: "fit",
@@ -59,11 +114,11 @@ export default function LabelPreviewSection({
           <p className="mt-1 text-xs leading-5 text-[hsl(var(--notebook-muted-ink))]">
             {tx(
               "label.previewInspectionHint",
-              "Fit shows the whole label first; inspect mode enlarges details for checking before printing.",
+              "Fit view shows the whole layout; Inspect view shows actual size, and you can scroll inside the frame to check details.",
             )}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           {hasMultiplePreviewPages && (
             <div
               className="notebook-control notebook-control-secondary inline-flex min-h-9 items-center gap-1 rounded-md p-1"
@@ -106,7 +161,7 @@ export default function LabelPreviewSection({
                 aria-pressed={previewZoomMode === option.value}
                 onClick={() => setPreviewZoomMode(option.value)}
                 data-testid={`preview-zoom-${option.value}`}
-                className={`notebook-control min-h-7 rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                className={`notebook-control min-h-7 whitespace-nowrap rounded px-2.5 py-1 text-xs font-medium transition-colors ${
                   previewZoomMode === option.value
                     ? "notebook-control-primary"
                     : "notebook-control-secondary"
@@ -122,20 +177,45 @@ export default function LabelPreviewSection({
       <div className="sr-only">
         {tx(
           "label.previewRealFragmentHint",
-          "This preview now reuses the same HTML fragment that gets written into the print document.",
+          "This preview is the same label that gets printed.",
         )}
       </div>
 
       <div className="notebook-preview-canvas-frame notebook-canvas mt-3 overflow-hidden rounded-md p-3">
         {labelPreviewBundle ? (
-          <iframe
-            title={tx("label.previewLabelTitle", "Label preview")}
-            srcDoc={labelPreviewBundle.html}
-            data-testid="label-fragment-preview"
-            data-preview-mode={previewZoomMode}
-            className="notebook-preview-sheet-frame w-full bg-white"
-            style={{ height: labelFragmentPreviewHeight }}
-          />
+          <div
+            ref={setPreviewBox}
+            className="relative w-full overflow-hidden"
+            data-testid="label-fragment-preview-box"
+            style={
+              isScaledToFit
+                ? { height: `${Math.ceil(frameHeightPx * fitScale)}px` }
+                : undefined
+            }
+          >
+            <iframe
+              title={tx("label.previewLabelTitle", "Label preview")}
+              srcDoc={labelPreviewBundle.html}
+              data-testid="label-fragment-preview"
+              data-preview-mode={previewZoomMode}
+              data-fit-scale={isScaledToFit ? fitScale.toFixed(3) : undefined}
+              className={`notebook-preview-sheet-frame bg-white ${
+                // Out of flow while scaled: the frame's natural width must not
+                // widen the modal column around it.
+                isScaledToFit ? "absolute left-0 top-0 max-w-none" : "w-full"
+              }`}
+              style={
+                isScaledToFit
+                  ? {
+                      width: `${naturalFrameWidthPx}px`,
+                      height: `${frameHeightPx}px`,
+                      transform: `scale(${fitScale})`,
+                      transformOrigin: "top left",
+                    }
+                  : { height: labelFragmentPreviewHeight }
+              }
+            />
+          </div>
         ) : (
           <div className="notebook-preview-sheet-frame flex h-72 items-center justify-center px-4 text-sm text-[hsl(var(--notebook-muted-ink))]">
             {tx(

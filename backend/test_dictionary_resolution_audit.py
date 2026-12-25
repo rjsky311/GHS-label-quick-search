@@ -79,6 +79,34 @@ def test_main_report_is_found_by_its_hazard_codes():
     assert audit.main_report_names(reports, ["H400"]) == ["first", "second"]
 
 
+def test_main_report_is_the_one_the_site_names():
+    """Review finding: two reports with the main H codes; only one is main."""
+    reports = [
+        {"source": "ECHA", "name": "Sodium carbonate (EC: 207-838-8)", "codes": ["H319"]},
+        {"source": "ECHA", "name": "Carbonic acid, sodium salt (EC: 231-420-4)", "codes": ["H319"]},
+    ]
+
+    assert audit.main_report_names(reports, ["H319"], "Sodium carbonate (EC: 207-838-8)") == [
+        "Sodium carbonate (EC: 207-838-8)"
+    ]
+    # A name the reports do not carry falls back to the H codes.
+    assert len(audit.main_report_names(reports, ["H319"], "Somebody else")) == 2
+
+
+def test_an_offered_report_with_the_main_codes_is_still_read(monkeypatch):
+    monkeypatch.setattr(audit, "COMMON_REAGENTS", {})
+    row = _row(
+        primary_report_name="Acetic acid (EC: 200-580-7)",
+        reports=[
+            {"source": "ECHA", "name": "Acetic acid (EC: 200-580-7)", "codes": ["H226", "H314"]},
+            {"source": "ECHA", "name": "polyazodyestuff (EC: 111-111-1)", "codes": ["H226", "H314"]},
+        ],
+    )
+
+    assert audit.unread_other_reports(row) == ["polyazodyestuff (EC: 111-111-1)"]
+    assert [item["cas"] for item in audit.build_report([row])["needsPerson"]] == ["64-19-7"]
+
+
 def test_a_report_is_on_record_by_ec_number_or_name():
     synonyms = ["Ethylene glycol", "EC 203-473-3", "ethanediol"]
 
@@ -166,6 +194,36 @@ def test_read_report_passes_even_under_a_new_revision(monkeypatch):
 
     assert audit.unread_other_reports(row) == []
     assert audit.build_report([row])["needsPerson"] == []
+
+
+def test_read_report_with_an_ec_number_covers_that_number_only(monkeypatch):
+    """ECHA uses one name for several EC numbers, some of them another substance."""
+    monkeypatch.setattr(audit, "REVIEWED_OTHER_REPORTS", {"64-19-7": ("Vinegar acid (EC: 111-111-1)",)})
+
+    def unread(ec_number):
+        name = f"Vinegar acid (EC: {ec_number})"
+        main = {"source": "ECHA", "name": "Acetic acid (EC: 200-580-7)", "codes": ["H226", "H314"]}
+        return audit.unread_other_reports(_row(reports=[main, {"source": "ECHA", "name": name, "codes": ["H318"]}]))
+
+    assert unread("111-111-1") == []
+    assert unread("222-222-2") == ["Vinegar acid (EC: 222-222-2)"]
+
+
+def test_reviewed_row_does_not_waive_another_main_report(monkeypatch):
+    """The CID still matches, so a wrong report that became the main one used to pass."""
+    monkeypatch.setattr(audit, "COMMON_REAGENTS", {})
+    read = "Vinegar acid (EC: 111-111-1)"
+    monkeypatch.setattr(
+        audit, "REVIEWED_AUDIT_ROWS", {"64-19-7": {"cid": 176, "main_report": read, "note": "looked at it"}}
+    )
+
+    def report(name):
+        main = {"source": "ECHA", "name": name, "codes": ["H226", "H314"]}
+        return audit.build_report([_row(reports=[main], primary_report_name=name)])
+
+    assert audit.report_passes(report(read))
+    assert [item["cas"] for item in report(read)["reviewed"]] == ["64-19-7"]
+    assert not audit.report_passes(report("Ammonia, anhydrous (EC: 231-635-3)"))
 
 
 def test_report_without_hazard_codes_offers_nothing_to_pick(monkeypatch):
