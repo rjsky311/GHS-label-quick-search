@@ -1,5 +1,53 @@
 # Project Status And Next Plan
 
+## Release checkpoint — 2026-12-26 (`b42fd81`)
+
+Dependency and security release for #96, #106 and #107; no product change. i18next goes
+23 → 26 (GHSA-6jcc-5g8w-32mx), backend pypdf goes 6.21.4 → 7.2.0 (CVE-2026-150312), and
+the frontend lockfile picks up axios 1.23.0, postcss-selector-parser 6.1.6, cross-spawn
+7.1.2 and vite 6.4.6. The owner asked for the merges and the release; release and
+acceptance by Claude. Label content did not change.
+
+- Release SHA: `b42fd81d78732dc76b43682b760196b4ff71bbc8` (equal to `main` at release
+  time; its tree equals the tree checked before merge).
+- Frontend: Cloudflare Pages `ghs-label-quick-search-shadow`, production deployment
+  `3eaf5955-037d-49f4-a4cb-ae60e070171b`, uploaded with wrangler from a clean clone built
+  with Node v22.24.0 and npm 11.6.2. All 47 servable files on the canonical domain match
+  the uploaded build.
+- Backend: Railway `ghs-backend` native deploy `afd15f86-ac85-4a99-a752-7b34be04b8fe`
+  (`railway up` from the clean clone after setting `BUILD_GIT_SHA` with `--skip-deploys`).
+- Rollback references: frontend `ee98542b-8f9e-4508-b411-42d8cbce9b69`, backend
+  `9f6b1ded-22e5-4fc6-912f-68318dc43575` (SHA `8e7db89`).
+- Before merge, on the #107 tree: frontend 1,708 tests in 107 suites, print PDFs 42/42,
+  backend 634 passed and 1 skipped, lint, docs, i18n, QA-script, print-contract, build and
+  bundle-budget checks. Production QA scripts against a local build passed: search UI,
+  print handoff, prepared solutions 9/9, batch print, lab-ready batch. The local backend
+  had no PDF renderer.
+- #106 exists because `pip-audit` started failing on `main` for pypdf, which blocked every
+  open PR. pypdf is used in one place, the page count in `backend/pdf_render.py`.
+- Acceptance: both `build-info.json` files and `/api/health` report the release SHA;
+  health `healthy`, PDF available; CORS allows only the canonical and Pages origins and
+  answers `https://evil.example` with 400; security headers present on both origins.
+  `qa:production-health`, `qa:production-pdf-canary`, `qa:production-search-ui`,
+  `qa:production-prepared`, `qa:production-batch-print`, `qa:production-lab-ready-batch`
+  and `qa:production-product` passed from macOS. Download path with the real renderer: a
+  desktop gets a download and 0 share calls; a phone gets 1 share call and 0 downloads
+  (the share function is a recording stub, as before).
+- Common reagents: production answered all 82 (70 with pictograms, 0 upstream errors).
+  The script compares against the 2026-11-05 audit by default and reported 28
+  differences. Compared field by field with the 2026-12-11 audit rows, the primary
+  classification (CID, pictograms, H codes, signal word) is identical for all 82; against
+  2026-11-05 only ammonia and ammonium hydroxide differ (H402), which predates this
+  release. The remaining differences are in the other-classification lists. The search
+  and parsing code did not change in this release.
+- Production Print QA: the post-merge run `51812827165` and the manual product-mode run
+  `51814572154` passed for this SHA. The runs for `af6075f` and `0bba82f` expected SHAs
+  that were never deployed; the first failed and the second was cancelled.
+- Seen on production by hand: the Chinese and English interfaces both render and switch,
+  and a single search for 64-17-5 returns its result with no console errors.
+- Dependabot: alerts 73 and 78 (nested minimatch, development only) were dismissed as
+  tolerable risk at the owner's decision. parse5 through jsdom (tests only) stays open.
+
 ## Release checkpoint — 2026-12-11 (`8e7db89`)
 
 Runtime release for #99, #101, #102, #103 and #104, all found by the same first-user test
